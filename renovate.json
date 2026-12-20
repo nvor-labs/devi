@@ -1,6 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Base config (one grouped chore(deps) PR across all managers including majors, semantic commits, Europe/London timezone) comes from the shared preset in nvorkinn/.github. This file adds GitHub Action digest pinning and a weekly schedule to limit macOS CI runs.",
   "extends": [
-    "config:recommended"
+    "github>nvorkinn/.github#v1.13.0",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "schedule": [
+    "before 6am on monday"
   ]
 }
