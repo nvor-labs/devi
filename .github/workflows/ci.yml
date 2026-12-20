@@ -1,0 +1,119 @@
+name: CI
+
+# all-checks.yml lists this workflow by name, so rename it there too.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for its previous commit. Other runs (pushes to main, manual runs) get a
+# group of their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # Which platforms a pull request affects. Pushes to main and manual runs skip the filters and run everything. A
+  # skipped job counts as passed for the Global PR Status check.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The action reads a pull request's changed files from GitHub's API, so nothing is checked out.
+      pull-requests: read
+    outputs:
+      run_server: >-
+        ${{ github.event_name != 'pull_request'
+        || steps.filter.outputs.build_config == 'true'
+        || steps.filter.outputs.core_common == 'true'
+        || steps.filter.outputs.core_jvm == 'true'
+        || steps.filter.outputs.server == 'true'
+        || steps.filter.outputs.wf_server == 'true' }}
+      run_android: >-
+        ${{ github.event_name != 'pull_request'
+        || steps.filter.outputs.build_config == 'true'
+        || steps.filter.outputs.core_common == 'true'
+        || steps.filter.outputs.core_android == 'true'
+        || steps.filter.outputs.shared_common == 'true'
+        || steps.filter.outputs.shared_android == 'true'
+        || steps.filter.outputs.android_app == 'true'
+        || steps.filter.outputs.wf_android == 'true' }}
+      run_ios: >-
+        ${{ github.event_name != 'pull_request'
+        || steps.filter.outputs.build_config == 'true'
+        || steps.filter.outputs.core_common == 'true'
+        || steps.filter.outputs.core_ios == 'true'
+        || steps.filter.outputs.shared_common == 'true'
+        || steps.filter.outputs.shared_ios == 'true'
+        || steps.filter.outputs.ios_app == 'true'
+        || steps.filter.outputs.wf_ios == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            # What every platform's build reads, and this workflow, which decides what runs.
+            build_config:
+              - 'build.gradle.kts'
+              - 'settings.gradle.kts'
+              - 'gradle.properties'
+              - 'gradle/**'
+              - 'gradlew'
+              - '.github/workflows/ci.yml'
+            core_common:
+              - 'core/src/common*/**'
+              - 'core/build.gradle.kts'
+            core_jvm:
+              - 'core/src/jvm*/**'
+            core_android:
+              - 'core/src/android*/**'
+            core_ios:
+              - 'core/src/ios*/**'
+            server:
+              - 'server/**'
+            shared_common:
+              - 'app/shared/src/common*/**'
+              - 'app/shared/build.gradle.kts'
+            shared_android:
+              - 'app/shared/src/android*/**'
+            shared_ios:
+              - 'app/shared/src/ios*/**'
+            android_app:
+              - 'app/androidApp/**'
+            ios_app:
+              - 'app/iosApp/**'
+            wf_server:
+              - '.github/workflows/ci-server.yml'
+            wf_android:
+              - '.github/workflows/ci-android.yml'
+            wf_ios:
+              - '.github/workflows/ci-ios.yml'
+
+  server:
+    needs: [ changes ]
+    if: needs.changes.outputs.run_server == 'true'
+    uses: ./.github/workflows/ci-server.yml
+
+  android:
+    needs: [ changes ]
+    if: needs.changes.outputs.run_android == 'true'
+    uses: ./.github/workflows/ci-android.yml
+
+  # Waits for the Linux jobs, so code that doesn't compile never reaches a macOS runner. When both are skipped it starts
+  # straight away. !cancelled() rather than always(), which would keep it running after a newer push cancels the run.
+  ios:
+    needs: [ changes, server, android ]
+    if: >-
+      !cancelled()
+      && needs.changes.outputs.run_ios == 'true'
+      && (needs.server.result == 'success' || needs.server.result == 'skipped')
+      && (needs.android.result == 'success' || needs.android.result == 'skipped')
+    uses: ./.github/workflows/ci-ios.yml
+    with:
+      build-device-framework: ${{ github.event_name != 'pull_request' }}
