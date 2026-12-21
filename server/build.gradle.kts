@@ -16,6 +16,8 @@ application {
 dependencies {
     api(project(":core"))
     implementation(libs.logback)
+    implementation(libs.kotlinx.rpc.krpc.ktor.server)
+    implementation(libs.kotlinx.rpc.krpc.serialization.json)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)
     implementation(libs.apollo.runtime)
@@ -24,6 +26,7 @@ dependencies {
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.apollo.mockServer)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.rpc.krpc.ktor.client)
     testImplementation(libs.kotlinx.serialization.json)
 }
 
