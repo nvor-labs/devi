@@ -1,0 +1,68 @@
+package org.vorkinn.devi.github
+
+import io.ktor.server.application.install
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.Instant
+import kotlinx.rpc.krpc.ktor.client.installKrpc
+import kotlinx.rpc.krpc.ktor.client.rpc
+import kotlinx.rpc.krpc.ktor.server.Krpc
+import kotlinx.rpc.krpc.ktor.server.rpc
+import kotlinx.rpc.krpc.serialization.json.json
+import kotlinx.rpc.withService
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+class GitHubServiceImplTest {
+
+    @Test
+    fun `client receives current pull requests and then updates`() = testApplication {
+        val open = PullRequest(
+            number = 1,
+            title = "Add webhooks",
+            url = "https://github.com/nvor-labs/devi/pull/1",
+            author = "nvorkinn",
+            state = PullRequestState.OPEN,
+            baseRefName = "main",
+            headRefName = "feature/add-webhooks",
+            statusCheckRollupState = PullRequestCheckState.PENDING,
+            mergeableState = PullRequestMergeableState.MERGEABLE,
+            autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z"),
+            viewerCanEnableAutoMerge = true,
+            updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
+        )
+        val merged = open.copy(
+            author = null,
+            state = PullRequestState.MERGED,
+            statusCheckRollupState = null,
+            autoMergeRequestEnabledAt = null,
+        )
+        val prs = MutableStateFlow(listOf(open))
+        install(Krpc)
+        routing {
+            rpc("/rpc") {
+                rpcConfig { serialization { json() } }
+                registerService<GitHubService> { GitHubServiceImpl(prs) }
+            }
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }.rpc("/rpc")
+
+        val received = withTimeout(10.seconds) {
+            rpcClient.withService<GitHubService>().pullRequests()
+                // Update only once the first list has arrived, as a StateFlow drops values nobody has collected yet.
+                .onEach { if (it == listOf(open)) prs.value = listOf(merged) }
+                .take(2)
+                .toList()
+        }
+
+        assertEquals(listOf(listOf(open), listOf(merged)), received)
+    }
+}
