@@ -2,10 +2,19 @@ package org.vorkinn.devi.github
 
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.exception.ApolloGraphQLException
+import org.vorkinn.devi.github.graphql.GetOpenPullRequestsQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
+import org.vorkinn.devi.github.graphql.fragment.PullRequestFields
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.StatusState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
+
+/** GitHub answers every GraphQL request without a [token] with a 401. */
+fun gitHubApolloClient(token: String?, serverUrl: String = "https://api.github.com/graphql"): ApolloClient =
+    ApolloClient.Builder()
+        .serverUrl(serverUrl)
+        .apply { if (!token.isNullOrBlank()) addHttpHeader("Authorization", "Bearer $token") }
+        .build()
 
 class GitHubClient(private val apolloClient: ApolloClient) {
 
@@ -19,12 +28,21 @@ class GitHubClient(private val apolloClient: ApolloClient) {
         response.exception?.let { throw it }
         val errors = response.errors.orEmpty().filterNot { it.nonStandardFields?.get("type") == "NOT_FOUND" }
         if (errors.isNotEmpty()) throw ApolloGraphQLException(errors)
-        return response.data?.repository?.pullRequest?.toPullRequest()
+        return response.data?.repository?.pullRequest?.pullRequestFields?.toPullRequest()
+    }
+
+    suspend fun getOpenPullRequests(): List<PullRequest> {
+        val query = GetOpenPullRequestsQuery("is:pr is:open org:nvor-labs")
+        val response = apolloClient.query(query).execute()
+        response.exception?.let { throw it }
+        if (!response.errors.isNullOrEmpty()) throw ApolloGraphQLException(response.errors!!)
+        return response.data?.search?.nodes.orEmpty()
+            .mapNotNull { it?.onPullRequest?.pullRequestFields?.toPullRequest() }
     }
 
 }
 
-internal fun GetPullRequestQuery.PullRequest.toPullRequest() = PullRequest(
+internal fun PullRequestFields.toPullRequest() = PullRequest(
     number,
     title,
     url,
