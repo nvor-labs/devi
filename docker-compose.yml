@@ -1,0 +1,34 @@
+# The server on nikolai-server, deployed by .github/workflows/deploy.yml, which sets the variables below.
+name: devi
+
+services:
+  server:
+    image: ghcr.io/nvor-labs/devi-server:${DEVI_IMAGE_TAG:?the commit SHA of the image to run}
+    restart: unless-stopped
+    environment:
+      # The GitHub App the server signs in as; the key is its .pem file as one line of base64. They have a DEVI_ prefix
+      # outside the container, as GitHub Actions reserves names that start with GITHUB_.
+      GITHUB_APP_CLIENT_ID: ${DEVI_GITHUB_APP_CLIENT_ID:?the client ID of the GitHub App}
+      GITHUB_APP_PRIVATE_KEY_BASE64: ${DEVI_GITHUB_APP_PRIVATE_KEY_BASE64:?the private key of the GitHub App in base64}
+    # The host's loopback only: /rpc has no authentication and shows private repositories' pull requests.
+    ports:
+      - "127.0.0.1:8090:8080"
+    # nobody. The image has no user of its own, and the server writes no files.
+    user: "65534:65534"
+    cap_drop: [ ALL ]
+    security_opt:
+      - no-new-privileges:true
+    # Only whether the port accepts connections, as the server has no plain HTTP route to ask. Needs bash: /dev/tcp is
+    # its own.
+    healthcheck:
+      test: [ "CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

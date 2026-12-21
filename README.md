@@ -36,6 +36,23 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Server tests: `./gradlew :server:test`
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 
+### Deployment
+
+Every push to main builds the server's container image, pushes it to `ghcr.io/nvor-labs/devi-server` under the commit's
+SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.yml). The
+[Deploy](./.github/workflows/deploy.yml) workflow does this, and can also be run by hand from main.
+`./gradlew :server:buildImage` builds the image locally, to `server/build/jib-image.tar`.
+
+- **Secrets** live in OpenBao. [secrets-map.json](./secrets-map.json) says where each one is; the server's own are the
+  client ID and private key of its GitHub App, at `secret/devi/github-app`. The workflow reads them when it deploys, so
+  run it again after changing one.
+- **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
+  this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
+  bring the previous container back by itself.
+- **To reach the server**, open an SSH tunnel with `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server` and use
+  `localhost:8090`. It listens only on the host's loopback for now, because its RPC endpoint has no authentication and
+  shows private repositories' pull requests.
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
