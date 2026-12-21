@@ -1,6 +1,7 @@
 package org.vorkinn.devi.github
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.exception.ApolloGraphQLException
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.StatusState
@@ -8,11 +9,17 @@ import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullReques
 
 class GitHubClient(private val apolloClient: ApolloClient) {
 
+    /**
+     * Returns null if the repository or pull request doesn't exist, or the token can't see it: GitHub reports both the
+     * same way. Any other failure throws an [com.apollographql.apollo.exception.ApolloException].
+     */
     suspend fun getPullRequest(owner: String, repo: String, number: Int) : PullRequest? {
         val query = GetPullRequestQuery(owner, repo, number)
         val response = apolloClient.query(query).execute()
-        val pr = response.data?.repository?.pullRequest ?: return null
-        return pr.toPullRequest()
+        response.exception?.let { throw it }
+        val errors = response.errors.orEmpty().filterNot { it.nonStandardFields?.get("type") == "NOT_FOUND" }
+        if (errors.isNotEmpty()) throw ApolloGraphQLException(errors)
+        return response.data?.repository?.pullRequest?.toPullRequest()
     }
 
 }
