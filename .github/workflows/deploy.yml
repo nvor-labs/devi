@@ -1,0 +1,121 @@
+name: Deploy
+
+# Shown on the GitHub dashboard among the running releases.
+# dashboard: release
+
+# Builds the server's image and deploys it to nikolai-server on every push to main. A run by hand does the same, and only
+# from main. The host's Docker daemon is driven from the runner over SSH, so nothing is copied to or installed on it.
+#
+# GitHub-hosted runners only. The organization's self-hosted runner has root on the server and this repository is public,
+# so no job here may ever use it.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never one cut off halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # Pushes the image to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The JDK gradle/gradle-daemon-jvm.properties pins, so Gradle doesn't download its own.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # Jib, through the Ktor Gradle plugin: see ktor.docker in server/build.gradle.kts.
+      - name: Build and push the image
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ github.token }}
+        run: ./gradlew :server:publishImage --stacktrace
+
+  deploy:
+    needs: [ image ]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # Pulls the image from ghcr.io
+      id-token: write # GitHub's OIDC token, which OpenBao's login takes
+    env:
+      DEPLOY_TARGET: ansible@nikolai-server.tail7c722e.ts.net
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The shared action: secrets-map.json says what is needed and where it is in OpenBao. The values reach the later
+      # steps as masked environment variables.
+      - name: Fetch the secrets from OpenBao
+        uses: nvorkinn/.github/actions/openbao-secrets@c249fc7ef40f98fef1291c210799b97d05319287 # v1.13.0
+        with:
+          map: secrets-map.json
+          target: nikolai-server
+          role: devi
+          export-env: "true"
+
+      - name: Load the SSH key
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s' "$DEPLOY_SSH_PRIVATE_KEY_BASE64" | base64 --decode > ~/.ssh/id_ed25519)
+          cp .github/known_hosts ~/.ssh/known_hosts
+
+      # The server's SSH is reachable only over Tailscale.
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ env.TAILSCALE_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ env.TAILSCALE_OAUTH_SECRET }}
+          tags: tag:ci
+
+      # A background ssh forwards a local socket to the host's Docker daemon, as in countdown-server's deploy.
+      - name: Open a tunnel to the host's Docker daemon
+        run: |
+          sock="$RUNNER_TEMP/docker.sock"
+          ssh -fN -o BatchMode=yes -o ConnectTimeout=30 -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes \
+            -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
+            -L "$sock:/var/run/docker.sock" -- "$DEPLOY_TARGET"
+          # ssh doesn't notice that the host refuses the socket until something uses it.
+          timeout 30 docker -H "unix://$sock" version --format 'Docker {{.Server.Version}} through the tunnel'
+
+      # The runner's own login, sent along with each pull, so the host needs none. This log is public and the server
+      # handles private repositories' pull requests, so never print the container's logs here.
+      - name: Deploy through the tunnel
+        env:
+          DOCKER_HOST: unix://${{ runner.temp }}/docker.sock
+          DEVI_IMAGE_TAG: ${{ github.sha }}
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ github.token }}
+        run: |
+          printf '%s' "$REGISTRY_PASSWORD" | docker login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
+          docker compose pull
+          docker compose up --detach --wait --wait-timeout 120
+
+      - name: Clean up
+        if: always()
+        run: |
+          pkill -f -- "$RUNNER_TEMP/docker.sock:/var/run/docker.sock" || true
+          docker logout ghcr.io || true
+          rm -f "$RUNNER_TEMP/docker.sock" ~/.ssh/id_ed25519
