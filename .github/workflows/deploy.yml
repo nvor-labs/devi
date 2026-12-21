@@ -60,7 +60,7 @@ jobs:
       packages: read # Pulls the image from ghcr.io
       id-token: write # GitHub's OIDC token, which OpenBao's login takes
     env:
-      DEPLOY_TARGET: ansible@nikolai-server.tail7c722e.ts.net
+      DOCKER_HOST: ssh://ansible@nikolai-server.tail7c722e.ts.net
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,21 +90,27 @@ jobs:
           oauth-secret: ${{ env.TAILSCALE_OAUTH_SECRET }}
           tags: tag:ci
 
-      # A background ssh forwards a local socket to the host's Docker daemon, as in countdown-server's deploy.
-      - name: Open a tunnel to the host's Docker daemon
+      # The Docker CLI runs `ssh <host> docker system dial-stdio` for every connection, so they share one login. Not a
+      # tunnel to the daemon's socket: the server refuses to forward it.
+      - name: Connect to the host's Docker daemon
         run: |
-          sock="$RUNNER_TEMP/docker.sock"
-          ssh -fN -o BatchMode=yes -o ConnectTimeout=30 -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes \
-            -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            -L "$sock:/var/run/docker.sock" -- "$DEPLOY_TARGET"
-          # ssh doesn't notice that the host refuses the socket until something uses it.
-          timeout 30 docker -H "unix://$sock" version --format 'Docker {{.Server.Version}} through the tunnel'
+          cat > ~/.ssh/config <<'CONFIG'
+          Host *
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+            ControlMaster auto
+            ControlPath ~/.ssh/cm-%C
+            ControlPersist 120
+          CONFIG
+          timeout 60 docker version --format 'Docker {{.Server.Version}} over SSH'
 
       # The runner's own login, sent along with each pull, so the host needs none. This log is public and the server
       # handles private repositories' pull requests, so never print the container's logs here.
-      - name: Deploy through the tunnel
+      - name: Deploy
         env:
-          DOCKER_HOST: unix://${{ runner.temp }}/docker.sock
           DEVI_IMAGE_TAG: ${{ github.sha }}
           REGISTRY_USERNAME: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ github.token }}
@@ -116,6 +122,6 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          pkill -f -- "$RUNNER_TEMP/docker.sock:/var/run/docker.sock" || true
+          ssh -O exit -- "${DOCKER_HOST#ssh://}" || true
           docker logout ghcr.io || true
-          rm -f "$RUNNER_TEMP/docker.sock" ~/.ssh/id_ed25519
+          rm -f ~/.ssh/id_ed25519
