@@ -27,7 +27,7 @@ fun main() {
 }
 
 fun Application.module(
-    gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(System.getenv("GITHUB_TOKEN"))),
+    gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(System.getenv())),
     refreshInterval: Duration = 15.minutes,
 ) {
     val prs = MutableStateFlow<List<PullRequest>>(emptyList())

@@ -9,11 +9,27 @@ import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.StatusState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 
+/**
+ * Signs in as the GitHub App in GITHUB_APP_CLIENT_ID and GITHUB_APP_PRIVATE_KEY_BASE64. Without them, as when running
+ * locally, it uses the personal token in GITHUB_TOKEN.
+ */
+fun gitHubApolloClient(env: Map<String, String>): ApolloClient {
+    val clientId = env["GITHUB_APP_CLIENT_ID"] ?: return gitHubApolloClient(env["GITHUB_TOKEN"])
+    val privateKey = requireNotNull(env["GITHUB_APP_PRIVATE_KEY_BASE64"]) { "GITHUB_APP_PRIVATE_KEY_BASE64 isn't set" }
+    return gitHubApolloClient(GitHubAppAuth(clientId, privateKey))
+}
+
 /** GitHub answers every GraphQL request without a [token] with a 401. */
 fun gitHubApolloClient(token: String?, serverUrl: String = "https://api.github.com/graphql"): ApolloClient =
     ApolloClient.Builder()
         .serverUrl(serverUrl)
         .apply { if (!token.isNullOrBlank()) addHttpHeader("Authorization", "Bearer $token") }
+        .build()
+
+fun gitHubApolloClient(auth: GitHubAppAuth, serverUrl: String = "https://api.github.com/graphql"): ApolloClient =
+    ApolloClient.Builder()
+        .serverUrl(serverUrl)
+        .addHttpInterceptor(auth)
         .build()
 
 class GitHubClient(private val apolloClient: ApolloClient) {
