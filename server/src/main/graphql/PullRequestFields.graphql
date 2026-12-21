@@ -1,0 +1,15 @@
+fragment PullRequestFields on PullRequest {
+    number
+    title
+    url
+    state
+    isDraft
+    author { login }
+    baseRefName
+    headRefName
+    statusCheckRollup { state }
+    mergeable
+    autoMergeRequest { enabledAt }
+    viewerCanEnableAutoMerge
+    updatedAt
+}
