@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.time.Instant
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 
 class GitHubClientTest {
@@ -60,6 +61,36 @@ class GitHubClientTest {
         """)
         val error = assertFailsWith<ApolloGraphQLException> { getPullRequest() }
         assertEquals("Resource not accessible by personal access token", error.error.message)
+    }
+
+    @Test
+    fun `timestamps are parsed`() = runTest {
+        enqueueJson("""
+            {
+              "data": {
+                "repository": {
+                  "pullRequest": {
+                    "number": 1,
+                    "title": "Add webhooks",
+                    "url": "https://github.com/nvor-labs/devi/pull/1",
+                    "author": { "login": "nvorkinn" },
+                    "state": "OPEN",
+                    "isDraft": false,
+                    "baseRefName": "main",
+                    "headRefName": "feature/add-webhooks",
+                    "statusCheckRollup": null,
+                    "mergeable": "MERGEABLE",
+                    "autoMergeRequest": { "enabledAt": "2026-01-02T03:04:05Z" },
+                    "viewerCanEnableAutoMerge": true,
+                    "updatedAt": "2026-02-03T04:05:06Z"
+                  }
+                }
+              }
+            }
+        """)
+        val pr = getPullRequest()!!
+        assertEquals(Instant.parse("2026-01-02T03:04:05Z"), pr.autoMergeRequestEnabledAt)
+        assertEquals(Instant.parse("2026-02-03T04:05:06Z"), pr.updatedAt)
     }
 
     @Test
@@ -126,7 +157,7 @@ class GitHubClientTest {
                 this.mergeable = MergeableState.MERGEABLE
                 this.autoMergeRequest = null
                 this.viewerCanEnableAutoMerge = true
-                this.updatedAt = kotlinx.datetime.Instant.DISTANT_PAST
+                this.updatedAt = Instant.DISTANT_PAST
             }
         }
     }

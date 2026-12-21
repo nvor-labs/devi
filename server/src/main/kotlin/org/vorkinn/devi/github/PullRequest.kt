@@ -1,7 +1,7 @@
 package org.vorkinn.devi.github
 
 import kotlinx.serialization.Serializable
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 @Serializable
 data class PullRequest(
