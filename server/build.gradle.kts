@@ -2,6 +2,7 @@ import com.apollographql.apollo.annotations.ApolloExperimental
 
 plugins {
     alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktor)
     alias(libs.plugins.apollo)
 }
@@ -24,6 +25,7 @@ dependencies {
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.apollo.mockServer)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
 }
 
 apollo {

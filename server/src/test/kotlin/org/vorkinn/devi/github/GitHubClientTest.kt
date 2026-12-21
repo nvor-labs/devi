@@ -1,15 +1,19 @@
 package org.vorkinn.devi.github
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.exception.ApolloGraphQLException
+import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.builder.*
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.StatusState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 
@@ -18,17 +22,50 @@ class GitHubClientTest {
     val mockServer = MockServer()
 
     @Test
-    fun getPullRequest() = runTest {
-        val apolloClient = ApolloClient.Builder().serverUrl(mockServer.url()).build()
+    fun `server error throws`() = runTest {
         mockServer.enqueue(MockResponse.Builder()
             .body("Internal server error")
             .statusCode(500)
-            .headers(mapOf("X-Test" to "true"))
-            .delayMillis(1000L)
             .build())
-        val client = GitHubClient(apolloClient)
-        val response = client.getPullRequest("nvorkinn", "nvor-labs/devi", 1)
-        assertNull(response)
+        val error = assertFailsWith<ApolloHttpException> { getPullRequest() }
+        assertEquals(500, error.statusCode)
+    }
+
+    @Test
+    fun `missing pull request returns null`() = runTest {
+        enqueueJson("""
+            {
+              "data": { "repository": { "pullRequest": null } },
+              "errors": [{
+                "type": "NOT_FOUND",
+                "path": ["repository", "pullRequest"],
+                "message": "Could not resolve to a PullRequest with the number of 1."
+              }]
+            }
+        """)
+        assertNull(getPullRequest())
+    }
+
+    @Test
+    fun `GraphQL error other than not found throws`() = runTest {
+        enqueueJson("""
+            {
+              "data": { "repository": null },
+              "errors": [{
+                "type": "FORBIDDEN",
+                "path": ["repository"],
+                "message": "Resource not accessible by personal access token"
+              }]
+            }
+        """)
+        val error = assertFailsWith<ApolloGraphQLException> { getPullRequest() }
+        assertEquals("Resource not accessible by personal access token", error.error.message)
+    }
+
+    @Test
+    fun `pull request survives a JSON round trip`() {
+        val pr = prData().repository!!.pullRequest!!.toPullRequest()
+        assertEquals(pr, Json.decodeFromString<PullRequest>(Json.encodeToString(pr)))
     }
 
     @Test
@@ -58,6 +95,18 @@ class GitHubClientTest {
         val pr = data.repository!!.pullRequest!!.toPullRequest()
         assertEquals(PullRequestState.OPEN, pr.state)
     }
+
+    private suspend fun getPullRequest(): PullRequest? =
+        ApolloClient.Builder().serverUrl(mockServer.url()).build().use { apolloClient ->
+            GitHubClient(apolloClient).getPullRequest("nvor-labs", "devi", 1)
+        }
+
+    private fun enqueueJson(body: String) = mockServer.enqueue(
+        MockResponse.Builder()
+            .addHeader("Content-Type", "application/json")
+            .body(body.trimIndent())
+            .build()
+    )
 
     private fun prData(
         state: ApolloPullRequestState = ApolloPullRequestState.OPEN,
