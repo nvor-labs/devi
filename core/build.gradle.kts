@@ -32,7 +32,6 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.kotlinx.rpc.core)
-            api(libs.kotlinx.datetime)
             api(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {

@@ -16,13 +16,12 @@ application {
 dependencies {
     api(project(":core"))
     implementation(libs.logback)
-    implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.rpc.krpc.ktor.server)
     implementation(libs.kotlinx.rpc.krpc.serialization.json)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)
     implementation(libs.apollo.runtime)
-    implementation(libs.apollo.adapters.datetime)
+    implementation(libs.apollo.adapters.core)
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.apollo.mockServer)
@@ -44,8 +43,8 @@ apollo {
         mapScalarToKotlinString("URI")
         mapScalar(
             "DateTime",
-            "kotlinx.datetime.Instant",
-            "com.apollographql.adapter.datetime.KotlinxInstantAdapter",
+            "kotlin.time.Instant",
+            "com.apollographql.adapter.core.KotlinInstantAdapter",
         )
     }
 }
