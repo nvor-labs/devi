@@ -5,8 +5,11 @@ import com.apollographql.apollo.exception.ApolloGraphQLException
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
+import com.apollographql.mockserver.awaitRequest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.builder.*
 import org.vorkinn.devi.github.graphql.type.MergeableState
@@ -34,7 +37,7 @@ class GitHubClientTest {
 
     @Test
     fun `missing pull request returns null`() = runTest {
-        enqueueJson("""
+        mockServer.enqueueJson("""
             {
               "data": { "repository": { "pullRequest": null } },
               "errors": [{
@@ -49,7 +52,7 @@ class GitHubClientTest {
 
     @Test
     fun `GraphQL error other than not found throws`() = runTest {
-        enqueueJson("""
+        mockServer.enqueueJson("""
             {
               "data": { "repository": null },
               "errors": [{
@@ -65,11 +68,12 @@ class GitHubClientTest {
 
     @Test
     fun `timestamps are parsed`() = runTest {
-        enqueueJson("""
+        mockServer.enqueueJson("""
             {
               "data": {
                 "repository": {
                   "pullRequest": {
+                    "__typename": "PullRequest",
                     "number": 1,
                     "title": "Add webhooks",
                     "url": "https://github.com/nvor-labs/devi/pull/1",
@@ -94,36 +98,86 @@ class GitHubClientTest {
     }
 
     @Test
+    fun `requests are authenticated with the token`() = runTest {
+        mockServer.enqueueSearchResult("")
+        gitHubApolloClient("test-token", mockServer.url()).use { GitHubClient(it).getOpenPullRequests() }
+        val headers = mockServer.awaitRequest().headers.mapKeys { it.key.lowercase() }
+        assertEquals("Bearer test-token", headers["authorization"])
+    }
+
+    @Test
+    fun `open pull requests are searched for in the organization`() = runTest {
+        mockServer.enqueueSearchResult("")
+        getOpenPullRequests()
+        val variables = Json.parseToJsonElement(mockServer.awaitRequest().body.utf8())
+            .jsonObject.getValue("variables").jsonObject
+        assertEquals("is:pr is:open org:nvor-labs", variables.getValue("query").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `open pull requests keep their order and skip results that are not pull requests`() = runTest {
+        mockServer.enqueueSearchResult("""
+            ${pullRequestJson(number = 2, isDraft = true)},
+            null,
+            { "__typename": "Issue" },
+            ${pullRequestJson(number = 1, isDraft = false)}
+        """)
+        assertEquals(
+            listOf(2 to PullRequestState.DRAFT, 1 to PullRequestState.OPEN),
+            getOpenPullRequests().map { it.number to it.state },
+        )
+    }
+
+    @Test
+    fun `server error while listing open pull requests throws`() = runTest {
+        mockServer.enqueue(MockResponse.Builder().statusCode(500).build())
+        val error = assertFailsWith<ApolloHttpException> { getOpenPullRequests() }
+        assertEquals(500, error.statusCode)
+    }
+
+    @Test
+    fun `GraphQL error while listing open pull requests throws even with partial data`() = runTest {
+        mockServer.enqueueJson("""
+            {
+              "data": { "search": { "nodes": [${pullRequestJson(number = 1, isDraft = false)}] } },
+              "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }]
+            }
+        """)
+        val error = assertFailsWith<ApolloGraphQLException> { getOpenPullRequests() }
+        assertEquals("API rate limit exceeded", error.error.message)
+    }
+
+    @Test
     fun `pull request survives a JSON round trip`() {
-        val pr = prData().repository!!.pullRequest!!.toPullRequest()
+        val pr = prData().repository!!.pullRequest!!.pullRequestFields.toPullRequest()
         assertEquals(pr, Json.decodeFromString<PullRequest>(Json.encodeToString(pr)))
     }
 
     @Test
     fun `draft maps to draft`() {
         val data = prData(ApolloPullRequestState.OPEN, true)
-        val pr = data.repository!!.pullRequest!!.toPullRequest()
+        val pr = data.repository!!.pullRequest!!.pullRequestFields.toPullRequest()
         assertEquals(PullRequestState.DRAFT, pr.state)
     }
 
     @Test
     fun `merged maps to merged even if in draft`() {
         val data = prData(ApolloPullRequestState.MERGED, true)
-        val pr = data.repository!!.pullRequest!!.toPullRequest()
+        val pr = data.repository!!.pullRequest!!.pullRequestFields.toPullRequest()
         assertEquals(PullRequestState.MERGED, pr.state)
     }
 
     @Test
     fun `closed maps to closed even if in draft`() {
         val data = prData(ApolloPullRequestState.CLOSED, true)
-        val pr = data.repository!!.pullRequest!!.toPullRequest()
+        val pr = data.repository!!.pullRequest!!.pullRequestFields.toPullRequest()
         assertEquals(PullRequestState.CLOSED, pr.state)
     }
 
     @Test
     fun `open maps to open`() {
         val data = prData(ApolloPullRequestState.OPEN, false)
-        val pr = data.repository!!.pullRequest!!.toPullRequest()
+        val pr = data.repository!!.pullRequest!!.pullRequestFields.toPullRequest()
         assertEquals(PullRequestState.OPEN, pr.state)
     }
 
@@ -132,12 +186,10 @@ class GitHubClientTest {
             GitHubClient(apolloClient).getPullRequest("nvor-labs", "devi", 1)
         }
 
-    private fun enqueueJson(body: String) = mockServer.enqueue(
-        MockResponse.Builder()
-            .addHeader("Content-Type", "application/json")
-            .body(body.trimIndent())
-            .build()
-    )
+    private suspend fun getOpenPullRequests(): List<PullRequest> =
+        ApolloClient.Builder().serverUrl(mockServer.url()).build().use { apolloClient ->
+            GitHubClient(apolloClient).getOpenPullRequests()
+        }
 
     private fun prData(
         state: ApolloPullRequestState = ApolloPullRequestState.OPEN,

@@ -1,19 +1,7 @@
 query GetPullRequest($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      number
-      title,
-      url,
-      author { login }
-      state
-      isDraft
-      baseRefName
-      headRefName
-      statusCheckRollup { state }
-      mergeable
-      autoMergeRequest { enabledAt }
-      viewerCanEnableAutoMerge
-      updatedAt
+      ...PullRequestFields
     }
   }
 }
