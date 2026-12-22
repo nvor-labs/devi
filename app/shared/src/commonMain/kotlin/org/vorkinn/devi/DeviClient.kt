@@ -26,12 +26,20 @@ import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.releases.Project
+import org.vorkinn.devi.releases.ReleaseService
+import org.vorkinn.devi.releases.StartResult
 
 private val FIRST_RETRY_DELAY = 1.seconds
 private val MAX_RETRY_DELAY = 30.seconds
 private val REGISTER_TIMEOUT = 30.seconds
 private val DETAIL_TIMEOUT = 30.seconds
-private val MERGE_TIMEOUT = 30.seconds
+private val ANSWER_TIMEOUT = 30.seconds
+
+private val NOT_KNOWN_TO_HAVE_STARTED =
+    StartResult.Refused(
+        "No answer from the server. It may have started all the same, so check GitHub before trying again"
+    )
 
 class DeviClient(
     private val accessToken: suspend () -> String? = { null },
@@ -54,6 +62,9 @@ class DeviClient(
 
     /** The containers on every environment's host, for as long as this is collected. */
     fun containers(): Flow<List<Container>> = following { withService<ContainerService>().containers() }
+
+    /** The projects with release workflows, for as long as this is collected. */
+    fun projects(): Flow<List<Project>> = following { withService<ReleaseService>().projects() }
 
     /**
      * What [subscribe] returns, over a connection of its own. A connection which fails or ends is replaced by a new
@@ -105,15 +116,28 @@ class DeviClient(
      * Has the server merge the pull request, as [GitHubService.merge] describes. It's asked once: without an answer, it
      * may have been merged all the same, which the reason of the [MergeResult.Refused] returned says.
      */
-    @Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
     suspend fun merge(id: String, headRefOid: String): MergeResult =
-        try {
-            withTimeout(MERGE_TIMEOUT) { connected { withService<GitHubService>().merge(id, headRefOid) } }
-        } catch (e: Exception) {
-            // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
-            currentCoroutineContext().ensureActive()
-            println("Couldn't merge $id: $e")
-            MergeResult.Refused("No answer from the server, so check the pull request before trying again")
+        askOnce(
+            "merge $id",
+            unanswered =
+                MergeResult.Refused("No answer from the server, so check the pull request before trying again"),
+        ) {
+            connected { withService<GitHubService>().merge(id, headRefOid) }
+        }
+
+    /**
+     * Has the server publish a release, as [ReleaseService.release] describes. It's asked once: without an answer, it
+     * may have started all the same, which the reason of the [StartResult.Refused] returned says.
+     */
+    suspend fun release(repo: String, tag: String, commit: String): StartResult =
+        askOnce("release $repo $tag", NOT_KNOWN_TO_HAVE_STARTED) {
+            connected { withService<ReleaseService>().release(repo, tag, commit) }
+        }
+
+    /** Has the server start a promotion, as [ReleaseService.promote] describes. It's asked once, as in [release]. */
+    suspend fun promote(repo: String, tag: String): StartResult =
+        askOnce("promote $repo $tag", NOT_KNOWN_TO_HAVE_STARTED) {
+            connected { withService<ReleaseService>().promote(repo, tag) }
         }
 
     /** Runs [block] over a new connection, which is closed afterwards. */
@@ -127,3 +151,15 @@ class DeviClient(
         }
     }
 }
+
+/** What [ask] returns, or [unanswered] if it fails or takes over 30 seconds. */
+@Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
+private suspend fun <T> askOnce(what: String, unanswered: T, ask: suspend () -> T): T =
+    try {
+        withTimeout(ANSWER_TIMEOUT) { ask() }
+    } catch (e: Exception) {
+        // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
+        currentCoroutineContext().ensureActive()
+        println("Couldn't $what: $e")
+        unanswered
+    }

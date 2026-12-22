@@ -29,6 +29,12 @@ import org.junit.Test
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
+import org.vorkinn.devi.releases.StartResult
+
+private val NO_ANSWER =
+    StartResult.Refused(
+        "No answer from the server. It may have started all the same, so check GitHub before trying again"
+    )
 
 class DeviClientTest {
 
@@ -270,6 +276,84 @@ class DeviClientTest {
             result,
         )
         assertEquals(1, tokensAsked)
+    }
+
+    @Test
+    fun `receives the projects`() {
+        val projects = listOf(project("countdown-server"))
+
+        withServer(flowOf(emptyList()), projects = flowOf(projects)) { url ->
+            val received = runBlocking {
+                withTimeout(10.seconds) { DeviClient({ TOKEN }, url).projects().first() }
+            }
+
+            assertEquals(projects, received)
+        }
+    }
+
+    @Test
+    fun `asks the server for a release and receives what came of it`() {
+        val received = mutableListOf<Triple<String, String, String>>()
+        val release: suspend (String, String, String) -> StartResult = { repo, tag, commit ->
+            received += Triple(repo, tag, commit)
+            StartResult.Refused("v1.43.0 is there already")
+        }
+
+        withServer(flowOf(emptyList()), release = release) { url ->
+            val result = runBlocking {
+                withTimeout(10.seconds) { DeviClient({ TOKEN }, url).release("nvor-labs/devi", "v1.43.0", "abc123") }
+            }
+
+            assertEquals(StartResult.Refused("v1.43.0 is there already"), result)
+        }
+
+        assertEquals(listOf(Triple("nvor-labs/devi", "v1.43.0", "abc123")), received)
+    }
+
+    @Test
+    fun `asks the server for a promotion and receives what came of it`() {
+        val received = mutableListOf<Pair<String, String>>()
+        val promote: suspend (String, String) -> StartResult = { repo, tag ->
+            received += repo to tag
+            StartResult.Started
+        }
+
+        withServer(flowOf(emptyList()), promote = promote) { url ->
+            val result = runBlocking {
+                withTimeout(10.seconds) { DeviClient({ TOKEN }, url).promote("nvor-labs/devi", "v1.43.0") }
+            }
+
+            assertEquals(StartResult.Started, result)
+        }
+
+        assertEquals(listOf("nvor-labs/devi" to "v1.43.0"), received)
+    }
+
+    @Test
+    fun `a release or promotion which gets no answer is reported, and not asked for again`() {
+        var tokensAsked = 0
+        val client =
+            DeviClient({
+                tokensAsked++
+                error("Offline")
+            })
+
+        val results = runBlocking {
+            listOf(client.release("nvor-labs/devi", "v1.43.0", "abc123"), client.promote("nvor-labs/devi", "v1.43.0"))
+        }
+
+        assertEquals(listOf(NO_ANSWER, NO_ANSWER), results)
+        assertEquals(2, tokensAsked)
+    }
+
+    @Test
+    fun `gives up on a promotion which isn't answered within 30 seconds`() = runTest {
+        val client = DeviClient({ awaitCancellation() })
+
+        val result = client.promote("nvor-labs/devi", "v1.43.0")
+
+        assertEquals(NO_ANSWER, result)
+        assertEquals(30_000, currentTime)
     }
 
     private val String.port: Int
