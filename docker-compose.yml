@@ -14,6 +14,8 @@ services:
       GITHUB_WEBHOOK_SECRET: ${DEVI_GITHUB_WEBHOOK_SECRET:?the secret of the GitHub App's webhook}
       # The apps to notify, kept on the volume so that a deploy doesn't forget them.
       INSTALLATIONS_FILE: /data/installations.json
+      # The Google service account which sends the notifications: its JSON key as one line of base64.
+      FCM_SERVICE_ACCOUNT_BASE64: ${DEVI_FCM_SERVICE_ACCOUNT_BASE64:?the key of the Firebase service account in base64}
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,

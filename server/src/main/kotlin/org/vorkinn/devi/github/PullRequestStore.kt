@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import org.vorkinn.devi.notifications.Notification
+import org.vorkinn.devi.notifications.PullRequestWatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -21,18 +23,21 @@ private const val MAX_RETRIES = 3
  *
  * @param coalesceDelay how long to collect changes before fetching, as one CI run sends many events
  * @param retryDelay how long to wait for GitHub to work out whether a pull request can be merged
+ * @param notify told of each change to a pull request which is worth a notification
  */
 class PullRequestStore(
     private val gitHub: GitHubClient,
     private val refreshInterval: Duration = 15.minutes,
     private val coalesceDelay: Duration = 1.seconds,
     private val retryDelay: Duration = 10.seconds,
+    private val notify: (Notification) -> Unit = {},
 ) {
     private class Request(val change: Change, val retries: Int = 0)
 
     private val log = LoggerFactory.getLogger(PullRequestStore::class.java)
     private val queue = Channel<Request>(Channel.UNLIMITED)
     private val prs = MutableStateFlow<List<PullRequest>>(emptyList())
+    private val watcher = PullRequestWatcher()
 
     val pullRequests: StateFlow<List<PullRequest>> = prs.asStateFlow()
 
@@ -71,8 +76,11 @@ class PullRequestStore(
     private suspend fun fetch(change: Change): Boolean {
         val fetched = try {
             when (change) {
-                Change.All -> gitHub.getOpenPullRequests().filter { it.isOpen }.also { prs.value = it }
-                is Change.One -> listOfNotNull(update(change))
+                Change.All -> gitHub.getOpenPullRequests().filter { it.isOpen }.also {
+                    prs.value = it
+                    watcher.list(it).forEach(notify)
+                }
+                is Change.One -> listOfNotNull(update(change)).onEach { watcher.one(it).forEach(notify) }
             }
         } catch (e: ApolloException) {
             log.error("Couldn't fetch {}, keeping what there was", change, e)
