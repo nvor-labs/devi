@@ -32,6 +32,7 @@ spotless = "8.12.0"
 google-services = "4.6.0"
 logback = "1.6.10"
 robolectric = "4.18.1"
+snakeyaml-engine = "3.2"
 testcontainers = "2.0.5"
 material3 = "1.13.0"
 
@@ -69,6 +70,7 @@ kotlinx-rpc-krpc-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
 hivemq-mqttClient = { module = "com.hivemq:hivemq-mqtt-client", version.ref = "hivemq-mqtt" }

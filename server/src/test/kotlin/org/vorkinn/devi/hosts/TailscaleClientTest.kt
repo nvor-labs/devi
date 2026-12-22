@@ -27,6 +27,8 @@ class TailscaleClientTest {
 
     @AfterTest fun tearDown() = tailscale.close()
 
+    @AfterTest fun closeServer() = tailscale.close()
+
     @Test
     fun `signs in as the OAuth client and lists the tailnet's hosts`() = runBlocking {
         enqueueToken("first-token")

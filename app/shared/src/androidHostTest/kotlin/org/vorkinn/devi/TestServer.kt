@@ -37,12 +37,15 @@ import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.SentNotification
+import org.vorkinn.devi.releases.Project
+import org.vorkinn.devi.releases.ReleaseService
+import org.vorkinn.devi.releases.StartResult
 
 const val TOKEN = "test-token"
 
 /**
  * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices],
- * [containers], [hosts] and [notifications] to requests carrying [token].
+ * [containers], [hosts], [notifications] and [projects] to requests carrying [token].
  */
 fun withServer(
     pullRequests: Flow<List<PullRequest>>,
@@ -58,6 +61,9 @@ fun withServer(
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
     notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
+    projects: Flow<List<Project>> = flowOf(emptyList()),
+    release: suspend (repo: String, tag: String, commit: String) -> StartResult = { _, _, _ -> StartResult.Started },
+    promote: suspend (repo: String, tag: String) -> StartResult = { _, _ -> StartResult.Started },
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -101,6 +107,16 @@ fun withServer(
                         registerService<HostService> {
                             object : HostService {
                                 override fun hosts() = hosts
+                            }
+                        }
+                        registerService<ReleaseService> {
+                            object : ReleaseService {
+                                override fun projects() = projects
+
+                                override suspend fun release(repo: String, tag: String, commit: String) =
+                                    release.invoke(repo, tag, commit)
+
+                                override suspend fun promote(repo: String, tag: String) = promote.invoke(repo, tag)
                             }
                         }
                         registerService<NotificationService> {

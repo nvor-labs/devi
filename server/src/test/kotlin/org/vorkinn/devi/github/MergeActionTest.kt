@@ -106,9 +106,11 @@ class MergeActionTest {
     private fun disabled(reason: String) = MergeAction.Disabled(reason)
 
     private fun assertAction(expected: MergeAction, node: String) = runTest {
-        val mockServer = MockServer()
-        mockServer.enqueueSearchResult(node)
-        val pr = gitHubApolloClient("test-token", mockServer.url()).use { GitHubClient(it).getOpenPullRequests() }
+        val pr =
+            MockServer().use { mockServer ->
+                mockServer.enqueueSearchResult(node)
+                gitHubApolloClient("test-token", mockServer.url()).use { GitHubClient(it).getOpenPullRequests() }
+            }
         assertEquals(expected, pr.single().mergeAction, node)
     }
 }

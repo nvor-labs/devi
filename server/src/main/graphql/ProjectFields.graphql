@@ -1,0 +1,48 @@
+# Named "workflows" and "tags" here, as GitHub has only general fields for both.
+fragment ProjectFields on Repository {
+    nameWithOwner
+    url
+    defaultBranchRef {
+        name
+        target {
+            ... on Commit {
+                oid
+                messageHeadline
+            }
+        }
+    }
+    workflows: object(expression: "HEAD:.github/workflows") {
+        ... on Tree {
+            entries {
+                name
+                object {
+                    ... on Blob {
+                        text
+                    }
+                }
+            }
+        }
+    }
+    tags: refs(refPrefix: "refs/tags/", first: 50, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+        nodes {
+            name
+            target {
+                oid
+                # An annotated tag is an object of its own, which has the commit.
+                ... on Tag {
+                    target {
+                        oid
+                    }
+                }
+            }
+        }
+    }
+    releases(first: 50, orderBy: { field: CREATED_AT, direction: DESC }) {
+        nodes {
+            tagName
+            url
+            isDraft
+            publishedAt
+        }
+    }
+}

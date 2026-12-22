@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.testing.testApplication
 import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
@@ -63,14 +64,27 @@ import org.vorkinn.devi.notifications.Notification
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.Senders
 import org.vorkinn.devi.notifications.Subject
+import org.vorkinn.devi.releases.FakeGitHub
+import org.vorkinn.devi.releases.ReleaseService
+import org.vorkinn.devi.releases.SERVER_REPO
+import org.vorkinn.devi.releases.StartResult
+import org.vorkinn.devi.releases.repositoryJson
+import org.vorkinn.devi.releases.runJson
+import org.vorkinn.devi.releases.unreachableReleases
 
 class ApplicationTest {
 
     private val serverError = MockResponse.Builder().statusCode(500).build()
 
+    private val opened = mutableListOf<AutoCloseable>()
+
+    @AfterTest fun closeServers() = opened.forEach { it.close() }
+
+    private fun mockServer() = MockServer().also { opened += it }
+
     @Test
     fun `open pull requests keep reaching clients over RPC when a fetch fails`() = testApplication {
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         gitHub.enqueue(serverError)
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         val apolloClient = gitHubApolloClient("test-token", gitHub.url())
@@ -79,6 +93,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(apolloClient),
+                unreachableReleases(),
                 refreshInterval = 50.milliseconds,
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
@@ -113,7 +128,7 @@ class ApplicationTest {
 
     @Test
     fun `a signed webhook delivery reaches clients over RPC without a token`() = testApplication {
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         val apolloClient = gitHubApolloClient("test-token", gitHub.url())
         val identityProvider = TestIdentityProvider()
@@ -121,6 +136,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(apolloClient),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 webhookSecret = SECRET,
@@ -163,13 +179,18 @@ class ApplicationTest {
 
     @Test
     fun `a pull request's detail reaches clients over RPC`() = testApplication {
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         val apolloClient = gitHubApolloClient("test-token", gitHub.url())
         val identityProvider = TestIdentityProvider()
         application {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
-            module(GitHubClient(apolloClient), oidcIssuer = identityProvider.issuer, oidcClientId = CLIENT_ID)
+            module(
+                GitHubClient(apolloClient),
+                unreachableReleases(),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+            )
         }
         val service = createClient {
             installKrpc { serialization { json() } }
@@ -195,13 +216,14 @@ class ApplicationTest {
         TestMosquitto.reset()
         TestMosquitto.write(KITCHEN, deviceJson())
         TestMosquitto.writeContainer(CADDY, containerJson())
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         val identityProvider = TestIdentityProvider()
         application {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 deviceBrokers =
@@ -229,7 +251,7 @@ class ApplicationTest {
 
     @Test
     fun `the tailnet's hosts reach clients over RPC`() = testApplication {
-        val tailscale = MockServer()
+        val tailscale = mockServer()
         tailscale.enqueueJson("""{ "access_token": "test-token", "expires_in": 3600 }""")
         tailscale.enqueueJson("""{ "devices": [${tailscaleDeviceJson("nikolai-server")}] }""")
         val identityProvider = TestIdentityProvider()
@@ -237,6 +259,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 tailscale = TailscaleClient("test-id", "test-secret", tailscale.url().removeSuffix("/")),
@@ -260,6 +283,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 installationsFile = file,
@@ -283,6 +307,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 fcmServiceAccount = null,
@@ -310,7 +335,7 @@ class ApplicationTest {
 
     @Test
     fun `a pull request's notification reaches clients over RPC, without a key for FCM`() = testApplication {
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         gitHub.enqueueSearchResult(pullRequestJson(number = 1, mergeable = "CONFLICTING"))
         val identityProvider = TestIdentityProvider()
@@ -318,6 +343,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
                 refreshInterval = 50.milliseconds,
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
@@ -339,12 +365,13 @@ class ApplicationTest {
 
     @Test
     fun `a merge asked for over RPC is carried out`() = testApplication {
-        val gitHub = MockServer()
+        val gitHub = mockServer()
         val identityProvider = TestIdentityProvider()
         application {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
             )
@@ -369,5 +396,52 @@ class ApplicationTest {
             }
 
         assertEquals(listOf(MergeResult.Merged, MergeResult.Refused("Merges when green")), results)
+    }
+
+    @Test
+    fun `a release asked for over RPC is made, and a webhook delivery shows its run`() = testApplication {
+        val gitHub = FakeGitHub().also { opened += it }
+        gitHub.repositories[SERVER_REPO] = repositoryJson(tags = mapOf("v1.1.0" to "older"))
+        val releaseClient = gitHub.client()
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                releaseClient,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                webhookSecret = SECRET,
+                coalesceDelay = 10.milliseconds,
+            )
+        }
+        val service = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+            .withService<ReleaseService>()
+        val delivery =
+            """
+            {
+              "workflow_run": { "path": ".github/workflows/release.yml" },
+              "repository": { "name": "countdown-server", "full_name": "$SERVER_REPO", "owner": { "login": "nvor-labs" } }
+            }
+        """
+
+        val runs =
+            withTimeout(10.seconds) {
+                assertEquals(listOf(SERVER_REPO), service.projects().first().map { it.repo })
+                assertEquals(StartResult.Started, service.release(SERVER_REPO, "v1.2.0", commit = "head"))
+
+                gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "v1.2.0", branch = "v1.2.0", conclusion = null))
+                client.post("/webhooks/github") {
+                    header("X-Hub-Signature-256", sign(delivery))
+                    setBody(delivery)
+                }
+                service.projects().map { it.single().runs }.first { it.isNotEmpty() }
+            }
+
+        assertEquals(listOf("v1.2.0"), runs.map { it.title })
+        assertEquals(1, gitHub.writes.size)
     }
 }
