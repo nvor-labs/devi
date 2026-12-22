@@ -63,7 +63,7 @@ content description `Logs of <name>`, which opens `container.logsUrl()` with `Lo
   - the logs button is left of the restart button
 - [ ] Run `./gradlew :app:shared:testAndroidHostTest --tests '*ContainerLogsButtonTest'`: fails, as there is no such
   button
-- [ ] Implement: `ic_logs.xml` is Material's `article`, 24 dp, as `ic_restart.xml` is `replay`. In `ContainerCard`,
+- [ ] Implement: `ic_logs.xml` is Material's `subject`, 24 dp, as `ic_restart.xml` is `replay`. In `ContainerCard`,
   `LogsButton(container)` goes just before `RestartButton`.
 - [ ] Run the same, and `--tests '*Container*'` for the card's other tests: pass
 - [ ] README: after "Restarting a container", say what the logs button opens and which containers' logs it finds.
