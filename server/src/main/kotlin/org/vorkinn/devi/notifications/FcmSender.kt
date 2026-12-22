@@ -12,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,7 +22,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
-import java.util.Base64
 
 private const val SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
@@ -38,9 +38,9 @@ class FcmSender(
 ) {
     private val log = LoggerFactory.getLogger(FcmSender::class.java)
     private val queue = Channel<Notification>(Channel.UNLIMITED)
-    private val credentials = ServiceAccountCredentials
-        .fromStream(Base64.getDecoder().decode(serviceAccount.trim()).inputStream())
-        .createScoped(SCOPE) as ServiceAccountCredentials
+    private val credentials =
+        ServiceAccountCredentials.fromStream(Base64.getDecoder().decode(serviceAccount.trim()).inputStream())
+            .createScoped(SCOPE) as ServiceAccountCredentials
 
     fun send(notification: Notification) {
         queue.trySend(notification)
@@ -48,25 +48,28 @@ class FcmSender(
 
     suspend fun run() {
         HttpClient(CIO) {
-            install(HttpTimeout) { requestTimeoutMillis = 30_000 }
-        }.use { client ->
-            for (notification in queue) {
-                installations.all().forEach { id -> send(client, id, notification) }
+                install(HttpTimeout) { requestTimeoutMillis = 30_000 }
             }
-        }
+            .use { client ->
+                for (notification in queue) {
+                    installations.all().forEach { id -> send(client, id, notification) }
+                }
+            }
     }
 
     private suspend fun send(client: HttpClient, id: String, notification: Notification) {
         try {
-            val token = withContext(Dispatchers.IO) {
-                credentials.refreshIfExpired()
-                checkNotNull(credentials.accessToken).tokenValue
-            }
-            val response = client.post("$url/v1/projects/${credentials.projectId}/messages:send") {
-                bearerAuth(token)
-                contentType(ContentType.Application.Json)
-                setBody(message(id, notification))
-            }
+            val token =
+                withContext(Dispatchers.IO) {
+                    credentials.refreshIfExpired()
+                    checkNotNull(credentials.accessToken).tokenValue
+                }
+            val response =
+                client.post("$url/v1/projects/${credentials.projectId}/messages:send") {
+                    bearerAuth(token)
+                    contentType(ContentType.Application.Json)
+                    setBody(message(id, notification))
+                }
             if (!response.status.isSuccess()) failed(response, id)
         } catch (e: Exception) {
             // Whatever went wrong, the next one still has to be sent. A lost connection can look like a cancellation,
@@ -97,5 +100,6 @@ class FcmSender(
                 put("url", notification.url)
             }
         }
-    }.toString()
+    }
+        .toString()
 }

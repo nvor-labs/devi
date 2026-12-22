@@ -7,6 +7,9 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.utils.io.readRemaining
+import java.security.MessageDigest
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -14,14 +17,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
-import java.security.MessageDigest
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /** Something on GitHub that has to be fetched again. */
 sealed interface Change {
     /** The whole list of open pull requests. */
     data object All : Change
+
     data class One(val owner: String, val repo: String, val number: Int) : Change
 }
 
@@ -41,11 +42,12 @@ fun Route.gitHubWebhook(secret: String, onChange: (Change) -> Unit) {
         if (!isSigned(body, call.request.header("X-Hub-Signature-256"), key)) {
             return@post call.respond(HttpStatusCode.Unauthorized)
         }
-        val payload = try {
-            Json.parseToJsonElement(body.decodeToString()) as? JsonObject
-        } catch (e: SerializationException) {
-            null
-        } ?: return@post call.respond(HttpStatusCode.BadRequest)
+        val payload =
+            try {
+                Json.parseToJsonElement(body.decodeToString()) as? JsonObject
+            } catch (e: SerializationException) {
+                null
+            } ?: return@post call.respond(HttpStatusCode.BadRequest)
 
         changes(payload).forEach(onChange)
         call.respond(HttpStatusCode.Accepted)
@@ -73,9 +75,13 @@ private fun changes(payload: JsonObject): List<Change> {
 
     fun one(pullRequest: JsonObject?) = pullRequest?.int("number")?.let { Change.One(owner, repo, it) }
 
-    one(payload.obj("pull_request"))?.let { return listOf(it) }
+    one(payload.obj("pull_request"))?.let {
+        return listOf(it)
+    }
     // Comments on pull requests arrive as comments on issues.
-    payload.obj("issue")?.let { issue -> return listOfNotNull(one(issue).takeIf { "pull_request" in issue }) }
+    payload.obj("issue")?.let { issue ->
+        return listOfNotNull(one(issue).takeIf { "pull_request" in issue })
+    }
 
     val check = payload.obj("check_run") ?: payload.obj("check_suite")
     val checked = (check?.get("pull_requests") as? JsonArray).orEmpty().mapNotNull { one(it as? JsonObject) }
@@ -83,5 +89,7 @@ private fun changes(payload: JsonObject): List<Change> {
 }
 
 private fun JsonObject.obj(name: String) = get(name) as? JsonObject
+
 private fun JsonObject.string(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
 private fun JsonObject.int(name: String) = (get(name) as? JsonPrimitive)?.intOrNull

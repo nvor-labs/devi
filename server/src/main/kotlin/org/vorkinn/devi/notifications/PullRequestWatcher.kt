@@ -47,9 +47,10 @@ class PullRequestWatcher {
         val checks = pr.statusCheckRollupState
         val failed = checks == PullRequestCheckState.FAILURE || checks == PullRequestCheckState.ERROR
         // Whether it would be ready to merge, if it turns out it can be.
-        val wanted = checks == PullRequestCheckState.SUCCESS &&
-            pr.state == PullRequestState.OPEN &&
-            pr.autoMergeRequestEnabledAt == null
+        val wanted =
+            checks == PullRequestCheckState.SUCCESS &&
+                pr.state == PullRequestState.OPEN &&
+                pr.autoMergeRequestEnabledAt == null
         return when (pr.mergeableState) {
             // GitHub hasn't worked it out yet, so what was last known stands, unless something else rules it out.
             PullRequestMergeableState.UNKNOWN ->

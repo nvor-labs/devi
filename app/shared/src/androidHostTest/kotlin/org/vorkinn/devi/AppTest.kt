@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -18,14 +19,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class AppTest {
 
-    @get:Rule
-    val compose = createComposeRule()
+    @get:Rule val compose = createComposeRule()
 
     @Test
     fun `shows the title of every pull request`() {
@@ -77,12 +76,11 @@ class AppTest {
         var tokensAsked = 0
         val subscribers = MutableStateFlow(0)
         val prs = MutableStateFlow(listOf(pullRequest(1, "Add webhooks")))
-        val served = prs
-            .onStart { subscribers.update { it + 1 } }
-            .onCompletion { subscribers.update { it - 1 } }
-        val owner = object : LifecycleOwner {
-            override val lifecycle = LifecycleRegistry.createUnsafe(this)
-        }
+        val served = prs.onStart { subscribers.update { it + 1 } }.onCompletion { subscribers.update { it - 1 } }
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry.createUnsafe(this)
+            }
 
         withServer(served) { url ->
             val client = DeviClient({ TOKEN.also { tokensAsked++ } }, url)

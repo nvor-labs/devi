@@ -2,6 +2,11 @@
 
 package org.vorkinn.devi
 
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,11 +24,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.vorkinn.devi.github.PullRequest
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 class DeviClientTest {
 
@@ -131,7 +131,8 @@ class DeviClientTest {
                     withTimeout(10.seconds) {
                         val client = DeviClient({ TOKEN }, serverUrl(proxy.port))
                         val received = MutableStateFlow(false)
-                        val job = launch(Dispatchers.Default) { client.pullRequests().collect { received.value = true } }
+                        val job =
+                            launch(Dispatchers.Default) { client.pullRequests().collect { received.value = true } }
                         received.first { it }
 
                         job.cancelAndJoin()
@@ -146,10 +147,11 @@ class DeviClientTest {
     @Test
     fun `waits twice as long after each failure, up to 30 seconds`() = runTest {
         val attempts = mutableListOf<Long>()
-        val client = DeviClient({
-            attempts += currentTime
-            error("Offline")
-        })
+        val client =
+            DeviClient({
+                attempts += currentTime
+                error("Offline")
+            })
 
         val job = launch { client.pullRequests().collect {} }
         advanceTimeBy(100.seconds)
@@ -162,11 +164,14 @@ class DeviClientTest {
     fun `starts again at one second once it has been connected`() {
         val attempts = CopyOnWriteArrayList<TimeSource.Monotonic.ValueTimeMark>()
         val client = { url: String ->
-            DeviClient({
-                attempts += TimeSource.Monotonic.markNow()
-                if (attempts.size <= 3) error("Offline")
-                TOKEN
-            }, url)
+            DeviClient(
+                {
+                    attempts += TimeSource.Monotonic.markNow()
+                    if (attempts.size <= 3) error("Offline")
+                    TOKEN
+                },
+                url,
+            )
         }
 
         // A completed stream is a lost connection too, so this server makes the client connect over and over.
@@ -180,7 +185,8 @@ class DeviClientTest {
         assertTrue(gap < 3.seconds, "Waited $gap after having been connected")
     }
 
-    private val String.port: Int get() = removeSuffix("/rpc").substringAfterLast(':').toInt()
+    private val String.port: Int
+        get() = removeSuffix("/rpc").substringAfterLast(':').toInt()
 
     /** Collects from [client] in the background for as long as [block] runs. */
     private fun collecting(client: DeviClient, block: (received: Received) -> Unit) {

@@ -1,5 +1,8 @@
 package org.vorkinn.devi.notifications
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheckState
 import org.vorkinn.devi.github.PullRequestCheckState.ERROR
@@ -11,9 +14,6 @@ import org.vorkinn.devi.github.PullRequestMergeableState.CONFLICTING
 import org.vorkinn.devi.github.PullRequestMergeableState.MERGEABLE
 import org.vorkinn.devi.github.PullRequestMergeableState.UNKNOWN
 import org.vorkinn.devi.github.PullRequestState
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.time.Instant
 
 class PullRequestWatcherTest {
 
@@ -25,20 +25,21 @@ class PullRequestWatcherTest {
         mergeable: PullRequestMergeableState = MERGEABLE,
         state: PullRequestState = PullRequestState.OPEN,
         autoMerge: Boolean = false,
-    ) = PullRequest(
-        number = number,
-        title = "Add webhooks",
-        url = "https://github.com/nvor-labs/devi/pull/$number",
-        author = null,
-        state = state,
-        baseRefName = "main",
-        headRefName = "feature/add-webhooks",
-        statusCheckRollupState = checks,
-        mergeableState = mergeable,
-        autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z").takeIf { autoMerge },
-        viewerCanEnableAutoMerge = true,
-        updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
-    )
+    ) =
+        PullRequest(
+            number = number,
+            title = "Add webhooks",
+            url = "https://github.com/nvor-labs/devi/pull/$number",
+            author = null,
+            state = state,
+            baseRefName = "main",
+            headRefName = "feature/add-webhooks",
+            statusCheckRollupState = checks,
+            mergeableState = mergeable,
+            autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z").takeIf { autoMerge },
+            viewerCanEnableAutoMerge = true,
+            updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
+        )
 
     private fun titles(vararg prs: PullRequest) = watcher.list(prs.toList()).map { it.title }
 
@@ -62,9 +63,7 @@ class PullRequestWatcherTest {
         titles(pr())
 
         assertEquals(
-            listOf(
-                Notification("Checks failed", "devi#1: Add webhooks", "https://github.com/nvor-labs/devi/pull/1"),
-            ),
+            listOf(Notification("Checks failed", "devi#1: Add webhooks", "https://github.com/nvor-labs/devi/pull/1")),
             watcher.list(listOf(pr(checks = FAILURE))),
         )
     }
@@ -145,6 +144,9 @@ class PullRequestWatcherTest {
     fun `a single pull request says nothing until there has been a list`() {
         assertEquals(emptyList(), watcher.one(pr(checks = FAILURE)))
         assertEquals(emptyList(), titles(pr(checks = FAILURE)))
-        assertEquals(listOf("Merge conflict"), watcher.one(pr(checks = FAILURE, mergeable = CONFLICTING)).map { it.title })
+        assertEquals(
+            listOf("Merge conflict"),
+            watcher.one(pr(checks = FAILURE, mergeable = CONFLICTING)).map { it.title },
+        )
     }
 }

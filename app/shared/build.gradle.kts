@@ -9,14 +9,15 @@ plugins {
 
 kotlin {
     listOf(
-        iosArm64(),
-        iosSimulatorArm64()
-    ).forEach { iosTarget ->
-        iosTarget.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
+            iosArm64(),
+            iosSimulatorArm64(),
+        )
+        .forEach { iosTarget ->
+            iosTarget.binaries.framework {
+                baseName = "Shared"
+                isStatic = true
+            }
         }
-    }
     android {
         namespace = "org.vorkinn.devi.app.shared"
         androidResources {
@@ -27,9 +28,10 @@ kotlin {
         }
         withDeviceTestBuilder {
             sourceSetTreeName = "test"
-        }.configure {
-            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
+            .configure {
+                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            }
     }
     sourceSets {
         androidMain.dependencies {
