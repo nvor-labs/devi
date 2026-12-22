@@ -94,6 +94,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   `secret/countdown/dev/mqtt-devi` and `secret/countdown/prod/mqtt-devi`. The server reaches the brokers over the
   tailnet, by the hosts' names in docker-compose.yml. An environment without a host there is off. To follow tablets when
   running locally, set `COUNTDOWN_DEV_MQTT_HOST` and `COUNTDOWN_DEV_MQTT_PASSWORD`.
+- **Containers:** on each of those hosts Telegraf publishes every container's state to the same broker each minute, and
+  the server follows them over the same connection. A message lapses after five minutes, which is how a removed
+  container leaves the list. The broker doesn't tell of that, so the server keeps the time itself while it's connected.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

@@ -16,9 +16,9 @@ services:
       INSTALLATIONS_FILE: /data/installations.json
       # The Google service account which sends the notifications: its JSON key as one line of base64.
       FCM_SERVICE_ACCOUNT_BASE64: ${DEVI_FCM_SERVICE_ACCOUNT_BASE64:?the key of the Firebase service account in base64}
-      # The MQTT broker which each environment's countdown-server publishes the tablets' reports to, on its host's
-      # Tailscale address, without TLS as the tailnet is encrypted. Dev's host is this one. Without its host, an
-      # environment is off.
+      # The MQTT broker which each environment's countdown-server publishes the tablets' reports to, and Telegraf its
+      # host's containers, on that host's Tailscale address, without TLS as the tailnet is encrypted. Dev's host is this
+      # one. Without its host, an environment is off.
       COUNTDOWN_DEV_MQTT_HOST: nikolai-server.tail7c722e.ts.net
       COUNTDOWN_DEV_MQTT_PORT: "1883"
       COUNTDOWN_DEV_MQTT_PASSWORD: ${DEVI_COUNTDOWN_DEV_MQTT_PASSWORD:?the password of devi on dev's broker}

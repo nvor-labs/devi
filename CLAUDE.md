@@ -1,7 +1,7 @@
 # Devi
 
-Kotlin Multiplatform: a Ktor server that follows GitHub pull requests and countdown's tablets, and a Compose app that
-lists them.
+Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, countdown's tablets and the containers on its
+hosts, and a Compose app that lists them.
 
 ## Modules
 

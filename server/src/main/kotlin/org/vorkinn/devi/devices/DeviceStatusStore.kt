@@ -2,55 +2,69 @@ package org.vorkinn.devi.devices
 
 import com.hivemq.client.mqtt.MqttGlobalPublishFilter
 import com.hivemq.client.mqtt.datatypes.MqttQos
+import com.hivemq.client.mqtt.datatypes.MqttTopic
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient
 import com.hivemq.client.mqtt.mqtt5.Mqtt5Client
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish
+import com.hivemq.client.mqtt.mqtt5.message.subscribe.Mqtt5Subscription
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.retainedContainers
 
-/** The MQTT user countdown-server has for Devi. It may read [TOPICS] and nothing else, and not publish at all. */
+/** The MQTT user countdown-server has for Devi. It may read the tablets and the containers, and not publish at all. */
 private const val USER = "devi"
-private const val TOPICS = "v1/devices/+/status"
-private const val ID_LEVEL = 2
 
 /**
- * Keeps one environment's tablets in [devices] as its broker has them, for as long as [run] runs. The other
- * environments' tablets in there are left alone. Without a connection it keeps what it last knew.
+ * Keeps one environment's tablets in [devices], and its host's containers in [containers], as its broker has them, for
+ * as long as [run] runs. The other environments' in there are left alone. Without a connection it keeps what it last
+ * knew.
  *
- * The broker retains each tablet's latest state, and sends them all right after the subscription.
+ * The broker retains the latest state of each, and sends them all right after the subscription. It drops one whose
+ * message has lapsed without telling, so this keeps the time too.
  *
- * @param settleTime how long after subscribing to wait for those, before dropping the tablets which weren't among them:
- *   nothing tells of a tablet which was removed while there was no connection
+ * @param settleTime how long after subscribing to wait for those, before dropping what wasn't among them: nothing tells
+ *   of a tablet which was removed while there was no connection
  * @param firstRetryDelay how long to wait before connecting again, doubled for each attempt in a row which fails
  */
 class DeviceStatusStore(
     private val environment: DeviceEnvironment,
     private val broker: DeviceBroker,
-    private val devices: MutableStateFlow<List<Device>>,
+    devices: MutableStateFlow<List<Device>>,
+    containers: MutableStateFlow<List<Container>>,
     private val settleTime: Duration = 10.seconds,
     private val firstRetryDelay: Duration = 1.seconds,
     private val maxRetryDelay: Duration = 1.minutes,
 ) {
     private sealed interface Event {
-        /** @param json empty if the tablet has been removed */
-        class Message(val id: String, val json: String) : Event
+        /**
+         * @param text empty if the topic no longer has one
+         * @param lapsesIn how long the broker keeps it
+         */
+        class Message(val topic: MqttTopic, val text: String, val lapsesIn: Duration) : Event
 
-        /** The broker has had the time to send every tablet it has. */
+        /** The time which [timer] kept for the topic's message is up. */
+        class Lapsed(val topic: MqttTopic, val timer: Job) : Event
+
+        /** The broker has had the time to send every message it has. */
         data object Settled : Event
     }
 
+    private val kept = listOf(retainedDevices(environment, devices), retainedContainers(environment, containers))
     private val log = LoggerFactory.getLogger(DeviceStatusStore::class.java)
 
     @Suppress("TooGenericExceptionCaught") // Whatever fails, it has to be tried again.
@@ -70,34 +84,47 @@ class DeviceStatusStore(
         }
     }
 
-    /** Follows the tablets over one connection, until it fails. */
+    /** Follows the topics over one connection, until it fails. */
     private suspend fun follow(onSubscribed: () -> Unit) {
         val events = Channel<Event>(Channel.UNLIMITED)
         val client = client(events)
         try {
             client.signIn()
-            client.subscribeToTablets()
+            client.subscribeToAll()
             onSubscribed()
-            log.info("Following {}'s tablets", environment)
+            log.info("Following {}'s tablets and containers", environment)
             coroutineScope {
                 launch {
                     delay(settleTime)
                     events.send(Event.Settled)
                 }
-                val sent = mutableSetOf<String>()
-                for (event in events) {
-                    when (event) {
+                // A timer for each message the broker has.
+                val timers = mutableMapOf<MqttTopic, Job>()
+                while (true) {
+                    when (val event = events.receive()) {
                         is Event.Message -> {
-                            sent += event.id
-                            update(event.id, event.json)
+                            timers.remove(event.topic)?.cancel()
+                            if (event.text.isNotEmpty()) timers[event.topic] = launchTimer(event, events)
+                            take(event)
                         }
-                        Event.Settled -> keepOnly(sent)
+                        // Unless a new message came just as the time was up.
+                        is Event.Lapsed ->
+                            if (timers[event.topic] === event.timer) {
+                                timers -= event.topic
+                                itemsOn(event.topic).remove(event.topic)
+                            }
+                        Event.Settled -> kept.forEach { it.keepOnly(timers.keys) }
                     }
                 }
             }
         } finally {
             client.disconnect()
         }
+    }
+
+    private fun CoroutineScope.launchTimer(message: Event.Message, events: Channel<Event>) = launch {
+        delay(message.lapsesIn)
+        events.send(Event.Lapsed(message.topic, coroutineContext.job))
     }
 
     /**
@@ -119,7 +146,12 @@ class DeviceStatusStore(
         return client
     }
 
-    private fun Mqtt5Publish.toEvent() = Event.Message(topic.levels[ID_LEVEL], payloadAsBytes.decodeToString())
+    private fun Mqtt5Publish.toEvent() =
+        Event.Message(
+            topic,
+            payloadAsBytes.decodeToString(),
+            messageExpiryInterval.let { if (it.isPresent) it.asLong.seconds else Duration.INFINITE },
+        )
 
     private suspend fun Mqtt5AsyncClient.signIn() {
         connectWith()
@@ -132,39 +164,28 @@ class DeviceStatusStore(
             .await()
     }
 
-    private suspend fun Mqtt5AsyncClient.subscribeToTablets() {
+    private suspend fun Mqtt5AsyncClient.subscribeToAll() {
         subscribeWith()
-            .topicFilter(TOPICS)
-            .qos(MqttQos.AT_LEAST_ONCE)
+            .addSubscriptions(
+                kept.map { Mqtt5Subscription.builder().topicFilter(it.topics).qos(MqttQos.AT_LEAST_ONCE).build() }
+            )
             .send()
             .orTimeout(broker.timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
             .await()
     }
 
-    private fun update(id: String, json: String) {
-        val device = if (json.isEmpty()) null else parse(id, json) ?: return
-        devices.update { all ->
-            val known = all.find { it.isOwn && it.id == id }
-            when {
-                device == null -> all - setOfNotNull(known)
-                known == null -> all + device
-                device.receivedAt < known.receivedAt -> all
-                else -> all.map { if (it === known) device else it }
-            }
+    private fun take(message: Event.Message) {
+        val items = itemsOn(message.topic)
+        if (message.text.isEmpty()) {
+            items.remove(message.topic)
+            return
+        }
+        try {
+            items.update(message.topic, message.text)
+        } catch (e: IllegalArgumentException) {
+            log.error("Couldn't read what {}'s broker has on {}", environment, message.topic, e)
         }
     }
 
-    private fun keepOnly(ids: Set<String>) = devices.update { all -> all.filter { !it.isOwn || it.id in ids } }
-
-    private val Device.isOwn
-        get() = environment == this@DeviceStatusStore.environment
-
-    /** Null if [json] can't be read, in which case whatever is known of the tablet stays. */
-    private fun parse(id: String, json: String): Device? =
-        try {
-            parseDevice(id, environment, json)
-        } catch (e: IllegalArgumentException) {
-            log.error("Couldn't read what {} says of the tablet {}", environment, id, e)
-            null
-        }
+    private fun itemsOn(topic: MqttTopic) = kept.first { it.topics.matches(topic) }
 }

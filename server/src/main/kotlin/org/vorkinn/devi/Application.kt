@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerService
+import org.vorkinn.devi.containers.ContainerServiceImpl
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceBroker
 import org.vorkinn.devi.devices.DeviceEnvironment
@@ -60,7 +63,10 @@ fun Application.module(
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
     val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = { sender?.send(it) })
     val devices = MutableStateFlow<List<Device>>(emptyList())
-    val deviceStores = deviceBrokers.map { (environment, broker) -> DeviceStatusStore(environment, broker, devices) }
+    val containers = MutableStateFlow<List<Container>>(emptyList())
+    val deviceStores = deviceBrokers.map { (environment, broker) ->
+        DeviceStatusStore(environment, broker, devices, containers)
+    }
 
     install(Krpc)
     launch { store.run() }
@@ -74,6 +80,7 @@ fun Application.module(
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
                 registerService<DeviceService> { DeviceServiceImpl(devices) }
+                registerService<ContainerService> { ContainerServiceImpl(containers) }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }
