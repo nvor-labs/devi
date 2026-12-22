@@ -34,7 +34,7 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :app:shared:testAndroidHostTest`
 - Android app tests: `./gradlew :app:androidApp:testDebugUnitTest`
-- Server tests: `./gradlew :server:test`, which need Docker running, for an MQTT broker
+- Server tests: `./gradlew :server:test`, which need Docker running, for an MQTT broker and an SSH server
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 - Coverage: `./gradlew koverHtmlReport`, which writes `build/reports/kover/html`. CI puts the figures in each run's
   summary.
@@ -99,6 +99,13 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Containers:** on each of those hosts Telegraf publishes every container's state to the same broker each minute, and
   the server follows them over the same connection. A message lapses after five minutes, which is how a removed
   container leaves the list. The broker doesn't tell of that, so the server keeps the time itself while it's connected.
+- **Restarting a container:** the app's button has the server sign in to the container's host over SSH, as the user
+  `devi-restart`, with the key at `secret/devi/restart-ssh`, field `private_key_base64`. The host runs the same script
+  whatever that key asks for, which takes the name of one container and restarts it. server-config sets the user up on
+  nikolai-server; countdown-prod isn't in there, so on it that was done by hand. Everyone who can sign in to the app can
+  restart every container it lists, in production too, and Devi's own, which leaves the app without an answer. Each
+  host's address and public key are in docker-compose.yml. To restart containers when running locally, set
+  `COUNTDOWN_DEV_SSH_HOST`, `COUNTDOWN_DEV_SSH_HOST_KEY` and `RESTART_SSH_PRIVATE_KEY_BASE64`.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
   phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, and the phone has to be on the
   tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an

@@ -7,12 +7,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -22,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.DeviceEnvironment
 
 @OptIn(ExperimentalTestApi::class)
@@ -35,6 +41,8 @@ class ContainersTabTest {
     private val containers =
         MutableStateFlow(listOf(container("caddy"), container("sonarr", environment = DeviceEnvironment.DEV)))
     private val subscribers = MutableStateFlow(0)
+    private val restarting = MutableStateFlow(emptyList<Triple<DeviceEnvironment, String, String>>())
+    private val restarted = CompletableDeferred<RestartResult>()
 
     /** Runs [block] with [App] showing the Containers tab, from a local server. */
     private fun withContainersTab(block: () -> Unit) {
@@ -44,6 +52,10 @@ class ContainersTabTest {
             MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))),
             devices = devices,
             containers = counted,
+            restart = { environment, host, name ->
+                restarting.update { it + Triple(environment, host, name) }
+                restarted.await()
+            },
         ) { url ->
             val client = DeviClient({ TOKEN }, url)
             compose.setContent { App(client) }
@@ -76,6 +88,24 @@ class ContainersTabTest {
         waitFor("No tablets here yet")
         compose.onNodeWithText("Dev").assertIsSelected()
         compose.onNodeWithText("sonarr").assertDoesNotExist()
+    }
+
+    @Test
+    fun `goes on restarting a container while another tab shows`() = withContainersTab {
+        compose.onNodeWithContentDescription("Restart caddy").performClick()
+        compose.onNode(hasText("Restart") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(10_000) { restarting.value.isNotEmpty() }
+
+        compose.onNodeWithText("Devices").performClick()
+        waitFor("Kitchen")
+        restarted.complete(RestartResult.Refused("No such container"))
+        compose.onNodeWithText("Containers").performClick()
+
+        waitFor("No such container")
+        assertEquals(
+            listOf(Triple(DeviceEnvironment.PRODUCTION, "countdown-prod", "caddy")),
+            restarting.value,
+        )
     }
 
     @Test

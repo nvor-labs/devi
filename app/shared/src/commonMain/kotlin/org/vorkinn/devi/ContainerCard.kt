@@ -3,6 +3,7 @@ package org.vorkinn.devi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -18,37 +19,68 @@ import kotlin.time.Instant
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerHealth
 import org.vorkinn.devi.containers.ContainerStatus
+import org.vorkinn.devi.containers.RestartResult
+
+/** @param restart the last one the user asked for, if there is still something to say of it */
+@Composable
+fun ContainerCard(
+    container: Container,
+    now: Instant,
+    restart: Restart?,
+    onRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Read out as one, apart from the button, as a card which can be tapped is.
+    Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Row(
+            Modifier.padding(start = 16.dp, top = 16.dp, end = 4.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ContainerDetails(container, now, restart, Modifier.weight(1f))
+            val canRestart = restart == null || restart.result is RestartResult.Refused
+            RestartButton(container, enabled = canRestart, onRestart)
+        }
+    }
+}
 
 @Composable
-fun ContainerCard(container: Container, now: Instant, modifier: Modifier = Modifier) {
-    // Read out as one, as a card which can be tapped is.
-    Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val origin = listOfNotNull(container.project, container.since(now))
-            if (origin.isNotEmpty()) {
-                Text(
-                    origin.joinToString(" · "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
+private fun ContainerDetails(container: Container, now: Instant, restart: Restart?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val origin = listOfNotNull(container.project, container.since(now))
+        if (origin.isNotEmpty()) {
             Text(
-                container.name,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium,
+                origin.joinToString(" · "),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                val outdated = container.isOutdated(now)
-                ContainerDot(container, outdated)
-                if (outdated) Badge(container.reportedAt.lastSeen(now))
-                ContainerBadges(container)
-            }
         }
+        Text(
+            container.name,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val outdated = container.isOutdated(now)
+            ContainerDot(container, outdated)
+            if (outdated) Badge(container.reportedAt.lastSeen(now))
+            ContainerBadges(container)
+        }
+        restart?.let { RestartNote(it.result) }
+    }
+}
+
+@Composable
+private fun RestartNote(result: RestartResult?) {
+    val style = MaterialTheme.typography.bodySmall
+    when (result) {
+        null -> Text("Restarting…", style = style)
+        RestartResult.Restarted -> Text("Restarted", style = style)
+        is RestartResult.Refused -> Text(result.reason, color = MaterialTheme.colorScheme.error, style = style)
     }
 }
 
