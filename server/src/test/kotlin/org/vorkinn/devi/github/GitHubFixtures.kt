@@ -11,6 +11,37 @@ fun MockServer.enqueueSearchResult(nodes: String) = enqueueJson("""{ "data": { "
 fun MockServer.enqueuePullRequest(node: String) =
     enqueueJson("""{ "data": { "repository": { "pullRequest": $node } } }""")
 
+fun MockServer.enqueueNode(node: String) = enqueueJson("""{ "data": { "node": $node } }""")
+
+/** A pull request as GetPullRequestDetail answers. With no [checks], GitHub has no rollup for the commit at all. */
+fun pullRequestDetailJson(
+    number: Int,
+    body: String = "Adds webhooks.",
+    checks: List<String> = emptyList(),
+): String {
+    val rollup =
+        if (checks.isEmpty()) "null"
+        else """{ "state": "PENDING", "contexts": { "nodes": [${checks.joinToString()}] } }"""
+    val fields = pullRequestJson(number, statusCheckRollup = rollup).trim().removeSuffix("}")
+    return """$fields, "body": "$body", "additions": 12, "deletions": 3, "changedFiles": 4 }"""
+}
+
+fun checkRunJson(name: String, status: String = "COMPLETED", conclusion: String? = "SUCCESS", url: String? = null) =
+    """
+    {
+      "__typename": "CheckRun",
+      "name": "$name",
+      "status": "$status",
+      "conclusion": ${conclusion.jsonString()},
+      "detailsUrl": ${url.jsonString()}
+    }
+    """
+
+fun statusContextJson(context: String, state: String, url: String? = null) =
+    """{ "__typename": "StatusContext", "context": "$context", "state": "$state", "targetUrl": ${url.jsonString()} }"""
+
+private fun String?.jsonString() = this?.let { "\"$it\"" } ?: "null"
+
 /** The answer to asking for one pull request by its node ID, before merging it. */
 fun MockServer.enqueueMergeTarget(node: String?) = enqueueJson("""{ "data": { "node": $node } }""")
 
@@ -38,6 +69,7 @@ fun pullRequestJson(
     autoMergeEnabled: Boolean = false,
     viewerCanEnableAutoMerge: Boolean = true,
     mergeMethods: Set<String> = setOf("SQUASH", "MERGE", "REBASE"),
+    statusCheckRollup: String? = checks?.let { """{ "state": "$it" }""" },
 ) =
     """
     {
@@ -58,7 +90,7 @@ fun pullRequestJson(
       "baseRefName": "main",
       "headRefName": "feature/add-webhooks",
       "headRefOid": "0123456789abcdef0123456789abcdef01234567",
-      "statusCheckRollup": ${checks?.let { """{ "state": "$it" }""" }},
+      "statusCheckRollup": $statusCheckRollup,
       "mergeable": "$mergeable",
       "mergeStateStatus": "$mergeStateStatus",
       "autoMergeRequest": ${if (autoMergeEnabled) """{ "enabledAt": "2026-01-02T03:04:05Z" }""" else "null"},

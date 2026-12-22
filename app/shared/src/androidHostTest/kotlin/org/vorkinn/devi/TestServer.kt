@@ -21,6 +21,8 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeAction
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.github.PullRequestCheck
+import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
@@ -37,6 +39,7 @@ fun withServer(
     port: Int = 0,
     token: String = TOKEN,
     register: suspend (installationId: String) -> Unit = {},
+    detail: suspend (id: String) -> PullRequestDetail = { error("No detail of $it") },
     merge: suspend (id: String, headRefOid: String) -> MergeResult = { _, _ -> MergeResult.Merged },
     block: (url: String) -> Unit,
 ) {
@@ -55,6 +58,8 @@ fun withServer(
                         registerService<GitHubService> {
                             object : GitHubService {
                                 override fun pullRequests() = pullRequests
+
+                                override suspend fun pullRequestDetail(id: String) = detail.invoke(id)
 
                                 override suspend fun merge(id: String, headRefOid: String) =
                                     merge.invoke(id, headRefOid)
@@ -102,3 +107,6 @@ fun pullRequest(number: Int, title: String) =
         mergeAction = MergeAction.Merge,
         updatedAt = Instant.parse("2026-01-02T03:04:05Z"),
     )
+
+fun detailOf(pr: PullRequest, vararg checks: PullRequestCheck, body: String = "Adds webhooks.") =
+    PullRequestDetail(pr, body, additions = 12, deletions = 3, changedFiles = 4, checks = checks.toList())

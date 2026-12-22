@@ -12,6 +12,8 @@ class GitHubServiceImpl(private val prs: StateFlow<List<PullRequest>>, private v
     GitHubService {
     override fun pullRequests(): Flow<List<PullRequest>> = prs
 
+    override suspend fun pullRequestDetail(id: String): PullRequestDetail = gitHub.getPullRequestDetail(id)
+
     override suspend fun merge(id: String, headRefOid: String): MergeResult =
         try {
             val target = gitHub.getPullRequestToMerge(id)

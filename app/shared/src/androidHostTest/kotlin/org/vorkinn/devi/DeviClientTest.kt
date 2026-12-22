@@ -4,12 +4,15 @@ package org.vorkinn.devi
 
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.github.PullRequestDetail
 
 class DeviClientTest {
 
@@ -201,6 +205,34 @@ class DeviClientTest {
         }
 
         assertEquals(listOf("phone", "phone"), received)
+    }
+
+    @Test
+    fun `fetches a pull request's detail by its id`() {
+        val detail = detailOf(webhooks.single())
+        val asked = mutableListOf<String>()
+        val fetch: suspend (String) -> PullRequestDetail = {
+            asked += it
+            detail
+        }
+
+        withServer(flowOf(webhooks), detail = fetch) { url ->
+            val received = runBlocking {
+                withTimeout(10.seconds) { DeviClient({ TOKEN }, url).pullRequestDetail("PR_1") }
+            }
+
+            assertEquals(detail, received)
+        }
+        assertEquals(listOf("PR_1"), asked)
+    }
+
+    @Test
+    fun `gives up on a detail which doesn't come within 30 seconds`() = runTest {
+        val client = DeviClient({ awaitCancellation() })
+
+        assertFailsWith<TimeoutCancellationException> { client.pullRequestDetail("PR_1") }
+
+        assertEquals(30_000, currentTime)
     }
 
     @Test

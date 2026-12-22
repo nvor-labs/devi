@@ -19,7 +19,8 @@ fun PullRequestList(prs: List<PullRequest>, modifier: Modifier = Modifier, onOpe
     val newestFirst = remember(prs) { prs.sortedByDescending { it.updatedAt } }
     val state = rememberLazyListState()
     // A keyed list keeps its first card in place, which would hide one that moved above it. At the top, stay there.
-    SideEffect { if (!state.canScrollBackward) state.requestScrollToItem(0) }
+    // Before the first layout, as when coming back from a pull request, the saved position has yet to be applied.
+    SideEffect { if (state.layoutInfo.totalItemsCount > 0 && !state.canScrollBackward) state.requestScrollToItem(0) }
     LazyColumn(
         modifier.safeDrawingPadding(),
         state,

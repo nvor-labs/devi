@@ -1,0 +1,19 @@
+query GetPullRequestDetail($id: ID!) {
+  node(id: $id) {
+    ... on PullRequest {
+      ...PullRequestFields
+      body
+      additions
+      deletions
+      changedFiles
+      statusCheckRollup {
+        contexts(first: 50) {
+          nodes {
+            ... on CheckRun { name status conclusion detailsUrl }
+            ... on StatusContext { context state targetUrl }
+          }
+        }
+      }
+    }
+  }
+}
