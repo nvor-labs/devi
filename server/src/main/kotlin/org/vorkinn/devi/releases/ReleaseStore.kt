@@ -70,7 +70,9 @@ class ReleaseStore(
                 if (known == null) {
                     queue.send(ALL)
                 } else {
-                    known.values.filter { it.runs.any { run -> !run.isFinished } }.forEach { refresh(it.repository.repo) }
+                    known.values
+                        .filter { it.runs.any { run -> !run.isFinished } }
+                        .forEach { refresh(it.repository.repo) }
                 }
             }
         }

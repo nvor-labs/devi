@@ -41,9 +41,8 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
 
     /** Null if [repo] has no release workflows, or if the organization has no such repository. */
     suspend fun getRepository(repo: String): Repository? {
-        val (owner, name) = repo.split('/', limit = 2).takeIf { it.size == 2 } ?: return null
-        if (owner != ORGANIZATION) return null
-        val query = GetProjectQuery(owner, name)
+        if (!repo.startsWith("$ORGANIZATION/")) return null
+        val query = GetProjectQuery(ORGANIZATION, repo.removePrefix("$ORGANIZATION/"))
         val response = apolloClient.query(query).execute()
         response.throwErrors(except = "NOT_FOUND")
         return response.data?.repository?.projectFields?.toRepository()
@@ -90,21 +89,24 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
             if (e.statusCode == HttpURLConnection.HTTP_NOT_FOUND) emptyList() else throw e
         }
 
-    private suspend fun GitHubRun.toRun(repository: Repository, workflow: WorkflowFile) =
-        Run(
+    private suspend fun GitHubRun.toRun(repository: Repository, workflow: WorkflowFile): Run {
+        val tag = branch?.takeIf { event != "workflow_dispatch" && it in repository.tags }
+        return Run(
             file = workflow.file,
-            branch = branch,
+            tag = tag,
             shown =
                 WorkflowRun(
                     id = id,
                     workflow = workflow.name,
-                    title = title ?: workflow.name,
+                    // GitHub's title for a run which a tag started is the commit's, which doesn't say the version.
+                    title = tag ?: title ?: workflow.name,
                     url = url,
                     state = if (isFinished) endState else unfinishedState(repository, this),
                     startedAt = startedAt ?: createdAt,
                     finishedAt = updatedAt.takeIf { isFinished },
                 ),
         )
+    }
 
     private suspend fun unfinishedState(repository: Repository, run: GitHubRun): RunState {
         // One job can wait for approval while others run, and it's the approval which needs someone. GitHub also calls
@@ -127,7 +129,9 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
 private class GitHubRun(
     val id: Long,
     @SerialName("display_title") val title: String? = null,
+    /** What it ran on, which can be a tag too. */
     @SerialName("head_branch") val branch: String? = null,
+    val event: String? = null,
     @SerialName("html_url") val url: String,
     val status: String? = null,
     val conclusion: String? = null,
@@ -162,22 +166,22 @@ private fun <D : Operation.Data> ApolloResponse<D>.throwErrors(except: String? =
 
 /** Null if it has no release workflows. */
 private fun ProjectFields.toRepository(): Repository? {
-    val branch = defaultBranchRef ?: return null
-    val head = branch.target?.onCommit ?: return null
-    val workflows =
-        workflows?.onTree?.entries.orEmpty().mapNotNull { entry ->
-            entry.`object`?.onBlob?.text?.let { parseWorkflowFile(entry.name, it) }
-        }
+    val head = defaultBranchRef?.target?.onCommit
+    val releaseWorkflows =
+        workflows
+            ?.onTree
+            ?.entries
+            .orEmpty()
+            .mapNotNull { entry -> entry.`object`?.onBlob?.text?.let { parseWorkflowFile(entry.name, it) } }
+            .releaseWorkflows()
+    if (head == null || releaseWorkflows.isEmpty()) return null
     return Repository(
         repo = nameWithOwner,
         url = url,
-        branch = branch.name,
+        branch = defaultBranchRef.name,
         commit = head.oid,
         commitTitle = head.messageHeadline,
-        workflows =
-            workflows.releaseWorkflows().ifEmpty {
-                return null
-            },
+        workflows = releaseWorkflows,
         tags =
             tags?.nodes.orEmpty().filterNotNull().associate {
                 it.name to it.target?.run { onTag?.target?.oid ?: oid }.orEmpty()

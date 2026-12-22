@@ -5,7 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 
@@ -124,6 +125,10 @@ class ReleaseServiceImplTest {
         gitHub.answers[dispatches] = refusal(422, "Workflow is disabled")
 
         assertContains(assertIs<StartResult.Refused>(promote("v1.1.0")).reason, "Workflow is disabled")
+
+        // Which has the same status as a missing permission.
+        gitHub.answers[dispatches] = refusal(403, "You have exceeded a secondary rate limit")
+        assertContains(assertIs<StartResult.Refused>(promote("v1.1.0")).reason, "secondary rate limit")
     }
 
     @Test
@@ -136,7 +141,7 @@ class ReleaseServiceImplTest {
 
         // Without a length or an end to its body, the answer never comes.
         gitHub.answers[dispatches] = MockResponse.Builder().statusCode(200).build()
-        assertEquals(notConfirmed, promote("v1.1.0"))
+        assertEquals(notConfirmed, promote("v1.1.0", timeout = 2.seconds))
         assertEquals(2, gitHub.writes.size)
         assertEquals(listOf(SERVER_REPO, SERVER_REPO), refreshed)
     }
@@ -150,8 +155,11 @@ class ReleaseServiceImplTest {
         service().release(SERVER_REPO, tag, commit)
     }
 
-    private fun promote(tag: String) = runBlocking { service().promote(SERVER_REPO, tag) }
+    /** @param timeout how long GitHub has for each answer, long enough by default for a busy machine */
+    private fun promote(tag: String, timeout: Duration = 10.seconds) = runBlocking {
+        service(timeout).promote(SERVER_REPO, tag)
+    }
 
-    private suspend fun service() =
-        ReleaseServiceImpl(emptyFlow(), gitHub.client(timeout = 500.milliseconds), refresh = { refreshed += it })
+    private suspend fun service(timeout: Duration = 10.seconds) =
+        ReleaseServiceImpl(emptyFlow(), gitHub.client(timeout), refresh = { refreshed += it })
 }

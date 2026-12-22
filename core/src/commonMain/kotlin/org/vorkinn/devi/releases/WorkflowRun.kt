@@ -9,7 +9,7 @@ data class WorkflowRun(
     val id: Long,
     /** The workflow's name, such as `Promote`. */
     val workflow: String,
-    /** What the run is of, in GitHub's words, such as `Promote v1.2.3` or a commit's subject. */
+    /** The tag which started the run, or else GitHub's title for it, such as `Promote v1.2.3` or a commit's subject. */
     val title: String,
     /** The run's page on GitHub, which is also where it's approved. */
     val url: String,

@@ -71,9 +71,9 @@ fun List<WorkflowFile>.releaseWorkflows(): List<WorkflowFile> = filter {
 
 /** The one among them which promotes, or null if there's none which can be told what to promote. */
 fun List<WorkflowFile>.promoteWorkflow(): PromoteWorkflow? {
-    val file = find { it.file == PROMOTE_FILE } ?: return null
-    val input = listOf(BETA_INPUT, TAG_INPUT).find { it in file.inputs } ?: return null
-    return PromoteWorkflow(file, input)
+    val file = find { it.file == PROMOTE_FILE }
+    val input = listOf(BETA_INPUT, TAG_INPUT).find { it in file?.inputs.orEmpty() }
+    return if (file == null || input == null) null else PromoteWorkflow(file, input)
 }
 
 /** YAML 1.2, as GitHub reads it, in which `on` is a word and not a boolean. Null if [text] isn't that. */

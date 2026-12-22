@@ -60,24 +60,7 @@ class GitHubRestClient(
     }
 
     private suspend fun send(method: String, path: String, body: JsonObject?): String {
-        val request = HttpRequest.newBuilder(URI("$apiUrl$path")).header("Accept", "application/vnd.github+json")
-        auth.token()?.let { request.header("Authorization", "Bearer $it") }
-        if (body == null) {
-            request.method(method, HttpRequest.BodyPublishers.noBody())
-        } else {
-            request.method(method, HttpRequest.BodyPublishers.ofString("$body"))
-            request.header("Content-Type", "application/json")
-        }
-        val response =
-            try {
-                // Not the request's own timeout, which stops counting once the headers arrive and so misses a stalled
-                // body.
-                withTimeoutOrNull(timeout) {
-                    httpClient.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString()).await()
-                }
-            } catch (e: IOException) {
-                throw ApolloNetworkException("GitHub couldn't be reached for $method $path", e)
-            } ?: throw ApolloNetworkException("GitHub didn't answer $method $path in time")
+        val response = exchange(method, path, body)
         if (response.statusCode() !in HttpURLConnection.HTTP_OK..<HttpURLConnection.HTTP_MULT_CHOICE) {
             val reason = reason(response.body())?.let { ": $it" }.orEmpty()
             throw ApolloHttpException(
@@ -88,6 +71,25 @@ class GitHubRestClient(
             )
         }
         return response.body()
+    }
+
+    private suspend fun exchange(method: String, path: String, body: JsonObject?): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("$apiUrl$path")).header("Accept", "application/vnd.github+json")
+        auth.token()?.let { request.header("Authorization", "Bearer $it") }
+        if (body == null) {
+            request.method(method, HttpRequest.BodyPublishers.noBody())
+        } else {
+            request.method(method, HttpRequest.BodyPublishers.ofString("$body"))
+            request.header("Content-Type", "application/json")
+        }
+        return try {
+            // Not the request's own timeout, which stops counting once the headers arrive and so misses a stalled body.
+            withTimeoutOrNull(timeout) {
+                httpClient.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString()).await()
+            }
+        } catch (e: IOException) {
+            throw ApolloNetworkException("GitHub couldn't be reached for $method $path", e)
+        } ?: throw ApolloNetworkException("GitHub didn't answer $method $path in time")
     }
 
     /** What GitHub says of a request it refused, if anything. */

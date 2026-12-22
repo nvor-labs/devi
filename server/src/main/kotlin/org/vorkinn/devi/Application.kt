@@ -32,6 +32,7 @@ import org.vorkinn.devi.devices.DeviceServiceImpl
 import org.vorkinn.devi.devices.DeviceStatusStore
 import org.vorkinn.devi.devices.deviceBrokers
 import org.vorkinn.devi.github.GitHubClient
+import org.vorkinn.devi.github.GitHubRestClient
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequestStore
@@ -42,13 +43,24 @@ import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
+import org.vorkinn.devi.releases.ReleaseClient
+import org.vorkinn.devi.releases.ReleaseService
+import org.vorkinn.devi.releases.ReleaseServiceImpl
+import org.vorkinn.devi.releases.ReleaseStore
 
 fun main() {
-    embeddedServer(Netty, port = 8080, host = "0.0.0.0", module = Application::module).start(wait = true)
+    // Both clients share it, so that they sign in only once.
+    val auth = gitHubAuth(System.getenv())
+    val apolloClient = gitHubApolloClient(auth)
+    embeddedServer(Netty, port = 8080, host = "0.0.0.0") {
+            module(GitHubClient(apolloClient), ReleaseClient(apolloClient, GitHubRestClient(auth)))
+        }
+        .start(wait = true)
 }
 
 fun Application.module(
-    gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(gitHubAuth(System.getenv()))),
+    gitHubClient: GitHubClient,
+    releaseClient: ReleaseClient,
     refreshInterval: Duration = 15.minutes,
     oidcIssuer: String = requireNotNull(System.getenv("OIDC_ISSUER")) { "OIDC_ISSUER isn't set" },
     oidcClientId: String = requireNotNull(System.getenv("OIDC_CLIENT_ID")) { "OIDC_CLIENT_ID isn't set" },
@@ -63,6 +75,7 @@ fun Application.module(
     // Without a key, as when running locally, nothing is sent.
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
     val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = { sender?.send(it) })
+    val releases = ReleaseStore(releaseClient, refreshInterval, coalesceDelay)
     val devices = MutableStateFlow<List<Device>>(emptyList())
     val containers = MutableStateFlow<List<Container>>(emptyList())
     val deviceStores = deviceBrokers.map { (environment, broker) ->
@@ -71,6 +84,7 @@ fun Application.module(
 
     install(Krpc)
     launch { store.run() }
+    launch { releases.run() }
     deviceStores.forEach { launch { it.run() } }
     sender?.let { launch { it.run() } }
     routing {
@@ -80,13 +94,20 @@ fun Application.module(
                     serialization { json() }
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
+                registerService<ReleaseService> {
+                    ReleaseServiceImpl(releases.projects, releaseClient, releases::refresh)
+                }
                 registerService<DeviceService> { DeviceServiceImpl(devices) }
                 registerService<ContainerService> { ContainerServiceImpl(containers) }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }
         // Signed by GitHub rather than sent with a token. Without a secret, as when running locally, there is no route.
-        webhookSecret?.let { gitHubWebhook(it, store::refresh) }
+        webhookSecret?.let { secret ->
+            gitHubWebhook(secret, store::refresh) { (repo, workflow) ->
+                if (workflow == null) releases.refresh(repo) else releases.runChanged(repo, workflow)
+            }
+        }
     }
 }
 

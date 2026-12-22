@@ -23,8 +23,8 @@ class Repository(
 /** A run of the workflow in [file]. */
 class Run(
     val file: String,
-    /** What it ran on, which is the tag if one started it. */
-    val branch: String?,
+    /** The tag which started it, or null if something else did. */
+    val tag: String?,
     val shown: WorkflowRun,
 ) {
     val isFinished

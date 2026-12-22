@@ -38,9 +38,10 @@ class Version private constructor(val tag: String, private val prefix: String, p
 
         /** Null if [tag] is something else, such as one which moves along with a channel. */
         fun parse(tag: String): Version? {
-            val (prefix, major, minor, patch, beta, number) = VERSION.matchEntire(tag)?.destructured ?: return null
+            val groups = VERSION.matchEntire(tag)?.groupValues?.drop(1) ?: return null
+            val (beta, number) = groups.drop(1 + PARTS)
             val last = if (beta.isEmpty()) STABLE else number.ifEmpty { "1" }.toInt()
-            return Version(tag, prefix, listOf(major.toInt(), minor.toInt(), patch.toInt(), last))
+            return Version(tag, prefix = groups[0], groups.drop(1).take(PARTS).map { it.toInt() } + last)
         }
 
         private fun of(prefix: String, numbers: List<Int>, beta: Boolean = false): Version {

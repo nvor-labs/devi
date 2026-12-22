@@ -190,17 +190,17 @@ class ProjectRulesTest {
         )
 
     private fun release(tag: String, state: RunState, minute: Int = 0) =
-        run("release.yml", "Release $tag", branch = tag, state, minute)
+        run("release.yml", "Release $tag", tag, state, minute)
 
     private fun promotion(tag: String, state: RunState = RunState.PASSED, minute: Int = 0) =
-        run("promote.yml", "Promote $tag", branch = "main", state, minute)
+        run("promote.yml", "Promote $tag", tag = null, state, minute)
 
-    private fun run(file: String, title: String, branch: String, state: RunState, minute: Int): Run {
+    private fun run(file: String, title: String, tag: String?, state: RunState, minute: Int): Run {
         val unfinished = setOf(RunState.QUEUED, RunState.RUNNING, RunState.WAITING_FOR_APPROVAL)
         val startedAt = start + minute.minutes
         return Run(
             file,
-            branch,
+            tag,
             WorkflowRun(
                 id = 1,
                 workflow = title.substringBefore(' '),

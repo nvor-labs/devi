@@ -52,10 +52,8 @@ class WorkflowFileTest {
     @Test
     fun `an environment named approve asks for approval`() {
         assertTrue(parseWorkflowFile("promote.yml", PROMOTE).needsApproval)
-        assertTrue(
-            parseWorkflowFile("p.yml", "on: push\njobs:\n  a:\n    environment:\n      name: approve-prod")
-                .needsApproval
-        )
+        val named = PROMOTE.replace("environment: approve-prod", "environment: { name: approve-prod }")
+        assertTrue(parseWorkflowFile("promote.yml", named).needsApproval)
         assertFalse(parseWorkflowFile("promote.yml", BETA_PROMOTE).needsApproval)
         assertFalse(parseWorkflowFile("deploy.yml", DEPLOY).needsApproval)
     }

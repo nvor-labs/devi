@@ -19,7 +19,7 @@ fun Repository.toProject(runs: List<Run>): Project {
         val newestStable = stable.firstOrNull()?.version ?: Version.NONE
         // A beta older than that would become the latest stable release.
         val candidates = if (takesBetas) published.filter { it.version > newestStable } else stable
-        val onTheirWay = unfinished.map { it.branch }
+        val onTheirWay = unfinished.map { it.tag }
         return candidates.map { it.release }.filter { it.tag !in onTheirWay }.take(MAX_PROMOTABLE)
     }
 

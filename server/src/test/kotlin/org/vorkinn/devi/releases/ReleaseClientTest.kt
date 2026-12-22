@@ -71,12 +71,12 @@ class ReleaseClientTest {
 
     @Test
     fun `runs are read in Devi's words`() = runBlocking {
-        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Add webhooks", branch = "v1.1.0"))
+        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Add webhooks"))
 
         val run = runs().single()
 
         assertEquals("release.yml", run.file)
-        assertEquals("v1.1.0", run.branch)
+        assertEquals(null, run.tag)
         assertEquals(
             WorkflowRun(
                 id = 1,
@@ -89,6 +89,18 @@ class ReleaseClientTest {
             ),
             run.shown,
         )
+    }
+
+    @Test
+    fun `a run which a tag started is of that version`() = runBlocking {
+        gitHub.repositories[SERVER_REPO] = repositoryJson(tags = mapOf("v1.1.0" to "older"))
+        // GitHub's title is the subject of the tagged commit.
+        val tagged = runJson(2, "Merge pull request #56 from nvor-labs/webhooks", branch = "v1.1.0")
+        // One by hand can be of any version, whichever it runs on.
+        val byHand = runJson(1, "Promote v1.0.0", branch = "v1.1.0", event = "workflow_dispatch")
+        gitHub.runs(SERVER_REPO, "release.yml", tagged, byHand)
+
+        assertEquals(listOf("v1.1.0" to "v1.1.0", null to "Promote v1.0.0"), runs().map { it.tag to it.shown.title })
     }
 
     @Test

@@ -21,31 +21,32 @@ class ReleaseServiceImpl(
 
     override fun projects(): Flow<List<Project>> = projects
 
-    override suspend fun release(repo: String, tag: String, commit: String): StartResult = start(repo) { repository ->
-        // The runs say nothing about whether there can be a release.
-        val action = repository.toProject(runs = emptyList()).release ?: return@start refused(repo)
-        when {
-            action is ReleaseAction.Disabled -> StartResult.Refused(action.reason)
-            action !is ReleaseAction.Available || action.commit != commit ->
-                StartResult.Refused("Commits have been pushed since you looked, so check them first")
-            action.next.none { it.tag == tag } ->
-                StartResult.Refused("$tag isn't next any more, so check what is")
-            else ->
-                write(repo, permission = "Contents") {
-                    gitHub.publishRelease(repo, tag, commit, beta = Version.parse(tag)?.isBeta == true)
-                }
+    override suspend fun release(repo: String, tag: String, commit: String): StartResult =
+        start(repo) { repository ->
+            // The runs say nothing about whether there can be a release.
+            val action = repository.toProject(runs = emptyList()).release ?: return@start refused(repo)
+            when {
+                action is ReleaseAction.Disabled -> StartResult.Refused(action.reason)
+                action !is ReleaseAction.Available || action.commit != commit ->
+                    StartResult.Refused("Commits have been pushed since you looked, so check them first")
+                action.next.none { it.tag == tag } -> StartResult.Refused("$tag isn't next any more, so check what is")
+                else ->
+                    write(repo, permission = "Contents") {
+                        gitHub.publishRelease(repo, tag, commit, beta = Version.parse(tag)?.isBeta == true)
+                    }
+            }
         }
-    }
 
-    override suspend fun promote(repo: String, tag: String): StartResult = start(repo) { repository ->
-        val workflow = repository.promoteWorkflow ?: return@start refused(repo)
-        val promotable = repository.toProject(gitHub.getRuns(repository)).promotion?.releases.orEmpty()
-        if (promotable.none { it.tag == tag }) {
-            StartResult.Refused("$tag can't be promoted, so check what can")
-        } else {
-            write(repo, permission = "Actions") { gitHub.startPromotion(repository, workflow, tag) }
+    override suspend fun promote(repo: String, tag: String): StartResult =
+        start(repo) { repository ->
+            val workflow = repository.promoteWorkflow ?: return@start refused(repo)
+            val promotable = repository.toProject(gitHub.getRuns(repository)).promotion?.releases.orEmpty()
+            if (promotable.none { it.tag == tag }) {
+                StartResult.Refused("$tag can't be promoted, so check what can")
+            } else {
+                write(repo, permission = "Actions") { gitHub.startPromotion(repository, workflow, tag) }
+            }
         }
-    }
 
     /** Whatever comes of it, the user is shown the project as it is now. */
     private suspend fun start(repo: String, action: suspend (Repository) -> StartResult): StartResult =
@@ -70,13 +71,15 @@ class ReleaseServiceImpl(
 
     private fun reason(e: ApolloException, permission: String): String {
         val status = (e as? ApolloHttpException)?.statusCode
+        val message = e.message.orEmpty()
         return when {
             // It may have gone through all the same.
             status == null || status >= HttpURLConnection.HTTP_INTERNAL_ERROR ->
                 "GitHub didn't confirm it, so check there before trying again"
-            status == HttpURLConnection.HTTP_FORBIDDEN ->
+            // A rate limit is a 403 too, which GitHub's own words are clear about.
+            status == HttpURLConnection.HTTP_FORBIDDEN && "not accessible by" in message ->
                 "GitHub didn't allow it. Devi's GitHub App needs write access to $permission."
-            else -> checkNotNull(e.message)
+            else -> message
         }
     }
 

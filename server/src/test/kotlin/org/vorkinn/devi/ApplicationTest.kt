@@ -55,6 +55,13 @@ import org.vorkinn.devi.github.pullRequestJson
 import org.vorkinn.devi.github.sign
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.releases.FakeGitHub
+import org.vorkinn.devi.releases.ReleaseService
+import org.vorkinn.devi.releases.SERVER_REPO
+import org.vorkinn.devi.releases.StartResult
+import org.vorkinn.devi.releases.repositoryJson
+import org.vorkinn.devi.releases.runJson
+import org.vorkinn.devi.releases.unreachableReleases
 
 class ApplicationTest {
 
@@ -71,6 +78,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(apolloClient),
+                unreachableReleases(),
                 refreshInterval = 50.milliseconds,
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
@@ -113,6 +121,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(apolloClient),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 webhookSecret = SECRET,
@@ -161,7 +170,12 @@ class ApplicationTest {
         val identityProvider = TestIdentityProvider()
         application {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
-            module(GitHubClient(apolloClient), oidcIssuer = identityProvider.issuer, oidcClientId = CLIENT_ID)
+            module(
+                GitHubClient(apolloClient),
+                unreachableReleases(),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+            )
         }
         val service = createClient {
             installKrpc { serialization { json() } }
@@ -194,6 +208,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 deviceBrokers =
@@ -227,6 +242,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
                 installationsFile = file,
@@ -250,6 +266,7 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(
                 GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
             )
@@ -274,5 +291,52 @@ class ApplicationTest {
             }
 
         assertEquals(listOf(MergeResult.Merged, MergeResult.Refused("Merges when green")), results)
+    }
+
+    @Test
+    fun `a release asked for over RPC is made, and a webhook delivery shows its run`() = testApplication {
+        val gitHub = FakeGitHub()
+        gitHub.repositories[SERVER_REPO] = repositoryJson(tags = mapOf("v1.1.0" to "older"))
+        val releaseClient = gitHub.client()
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                releaseClient,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                webhookSecret = SECRET,
+                coalesceDelay = 10.milliseconds,
+            )
+        }
+        val service = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+            .withService<ReleaseService>()
+        val delivery =
+            """
+            {
+              "workflow_run": { "path": ".github/workflows/release.yml" },
+              "repository": { "name": "countdown-server", "full_name": "$SERVER_REPO", "owner": { "login": "nvor-labs" } }
+            }
+        """
+
+        val runs =
+            withTimeout(10.seconds) {
+                assertEquals(listOf(SERVER_REPO), service.projects().first().map { it.repo })
+                assertEquals(StartResult.Started, service.release(SERVER_REPO, "v1.2.0", commit = "head"))
+
+                gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "v1.2.0", branch = "v1.2.0", conclusion = null))
+                client.post("/webhooks/github") {
+                    header("X-Hub-Signature-256", sign(delivery))
+                    setBody(delivery)
+                }
+                service.projects().map { it.single().runs }.first { it.isNotEmpty() }
+            }
+
+        assertEquals(listOf("v1.2.0"), runs.map { it.title })
+        assertEquals(1, gitHub.writes.size)
     }
 }

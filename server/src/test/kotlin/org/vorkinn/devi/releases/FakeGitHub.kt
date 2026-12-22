@@ -107,6 +107,13 @@ class FakeGitHub {
     private fun json(body: String) = MockResponse.Builder().body(body).build()
 }
 
+/** For a server whose releases don't matter. */
+fun unreachableReleases() =
+    ReleaseClient(
+        gitHubApolloClient("test-token", "http://127.0.0.1:1"),
+        GitHubRestClient({ "test-token" }, "http://127.0.0.1:1"),
+    )
+
 fun refusal(status: Int, message: String) =
     MockResponse.Builder().statusCode(status).body("""{ "message": "$message" }""").build()
 
@@ -162,6 +169,7 @@ fun runJson(
     id: Long,
     title: String,
     branch: String = "main",
+    event: String = if (branch == "main") "workflow_dispatch" else "push",
     conclusion: String? = "success",
     status: String = if (conclusion == null) "in_progress" else "completed",
     startedAt: String = "2026-01-02T03:04:05Z",
@@ -171,6 +179,7 @@ fun runJson(
     put("name", title)
     put("display_title", title)
     put("head_branch", branch)
+    put("event", event)
     put("html_url", "https://github.com/$SERVER_REPO/actions/runs/$id")
     put("status", status)
     put("conclusion", conclusion)
