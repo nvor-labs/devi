@@ -19,15 +19,24 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
+import java.net.ServerSocket
 import kotlin.time.Instant
 
 const val TOKEN = "test-token"
 
-/** Runs [block] against a local server which serves [pullRequests] to requests carrying [TOKEN]. */
-fun withServer(pullRequests: Flow<List<PullRequest>>, block: (url: String) -> Unit) {
-    val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") {
+/**
+ * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests] to requests carrying
+ * [token].
+ */
+fun withServer(
+    pullRequests: Flow<List<PullRequest>>,
+    port: Int = 0,
+    token: String = TOKEN,
+    block: (url: String) -> Unit,
+) {
+    val server = embeddedServer(Netty, port = port, host = "127.0.0.1") {
         intercept(ApplicationCallPipeline.Plugins) {
-            if (call.request.header(HttpHeaders.Authorization) != "Bearer $TOKEN") {
+            if (call.request.header(HttpHeaders.Authorization) != "Bearer $token") {
                 call.respond(HttpStatusCode.Unauthorized)
                 finish()
             }
@@ -45,12 +54,17 @@ fun withServer(pullRequests: Flow<List<PullRequest>>, block: (url: String) -> Un
         }
     }.start()
     try {
-        val port = runBlocking { server.engine.resolvedConnectors().first().port }
-        block("ws://127.0.0.1:$port/rpc")
+        val boundPort = runBlocking { server.engine.resolvedConnectors().first().port }
+        block(serverUrl(boundPort))
     } finally {
         server.stop()
     }
 }
+
+fun serverUrl(port: Int) = "ws://127.0.0.1:$port/rpc"
+
+/** A port nothing listens on, for a server which is started, stopped and started again. */
+fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
 fun pullRequest(number: Int, title: String) = PullRequest(
     number = number,
