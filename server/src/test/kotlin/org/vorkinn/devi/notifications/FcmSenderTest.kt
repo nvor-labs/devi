@@ -189,4 +189,42 @@ class FcmSenderTest {
 
         assertTrue("Merge conflict" in next().body)
     }
+
+    @Test
+    fun `a dismissal says what to take down, with normal priority and nothing to show`() = sending { sender ->
+        installations.register("phone")
+
+        sender.dismiss(notification)
+
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"message":{"fid":"phone","android":{"priority":"NORMAL"},"data":{"dismissed":"true",""" +
+                    """"url":"https://example.com/1"}}}"""
+            ),
+            Json.parseToJsonElement(next().body),
+        )
+    }
+
+    @Test
+    fun `a dismissal names a container, and a sender's by its ID`() = sending { sender ->
+        installations.register("phone")
+
+        sender.dismiss(
+            sent(Notification("Unhealthy", "caddy", Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy")))
+        )
+        sender.dismiss(sent(Notification("Failed", "Disk full", Subject.Sender("backup", null))))
+
+        assertEquals(setOf("dismissed", "environment", "host", "container"), data(next()).keys)
+        assertEquals(Json.parseToJsonElement("""{"dismissed":"true","id":"1","sender":"backup"}"""), data(next()))
+    }
+
+    @Test
+    fun `a dismissal comes after the notification it was asked after`() = sending { sender ->
+        installations.register("phone")
+
+        sender.send(notification)
+        sender.dismiss(notification)
+
+        assertEquals(listOf(false, true), List(2) { "dismissed" in data(next()) })
+    }
 }
