@@ -5,6 +5,7 @@ import org.testcontainers.images.builder.Transferable
 
 private const val PORT = 22
 private const val SCREENSHOT = "/usr/local/sbin/kiosk-screenshot"
+private const val STATE = "/home/kiosk/.local/state/the-max-mix"
 
 /**
  * The start of a PNG and then as much as a busy screen's has, of every value a byte can have, for whatever changes line
@@ -22,12 +23,13 @@ private val START =
     set -e
     adduser -D admin
     passwd -d admin
-    mkdir -p /home/kiosk/.local/state/the-max-mix
-    echo '{"deviceId":"$KITCHEN","secret":"${"0123456789abcdef".repeat(4)}"}' \
-        > /home/kiosk/.local/state/the-max-mix/registry.json
+    mkdir -p $STATE
     exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes
     """
         .trimIndent()
+
+/** What [KITCHEN] is called in the dev environment, which its Pi keeps in another file. */
+const val KITCHEN_ON_DEV = "5e6f7a8b9c0d"
 
 /**
  * The Pi of the tablet [KITCHEN], in a container which every test shares. Testcontainers removes it once the tests are
@@ -47,6 +49,13 @@ object TestTablet {
 
     /** Has the tablet run [command] for a screenshot. */
     fun screenshotsAre(command: String = TAKE_PICTURE) = container.copyFileToContainer(executable(command), SCREENSHOT)
+
+    /** A tablet which has only ever been on dev has no [production] ID. */
+    fun isRegistered(production: Boolean) {
+        val registry = """{"deviceId":"$KITCHEN","secret":"${"0123456789abcdef".repeat(4)}"}"""
+        run("cd $STATE && ${if (production) "echo '$registry' >" else "rm -f"} registry.json")
+        run("""cd $STATE && echo '{"deviceId":"$KITCHEN_ON_DEV"}' > setup-done.json""")
+    }
 
     fun hasNoScreenshots() = run("rm -f $SCREENSHOT")
 

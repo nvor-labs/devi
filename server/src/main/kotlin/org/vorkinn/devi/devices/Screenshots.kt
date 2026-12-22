@@ -35,15 +35,20 @@ class Screenshots(
 
     suspend fun take(id: String): ScreenshotResult {
         log.info("Taking a screenshot of {}", id)
+        // What it means if the time runs out.
+        var tooLate = COULD_NOT_ASK_TAILSCALE
         return withTimeoutOrNull(timeout) {
             val pis = pisOrNull() ?: return@withTimeoutOrNull COULD_NOT_ASK_TAILSCALE
             // If it doesn't answer, the next time asks them all.
             val known = addresses.remove(id)?.takeIf { it in pis }
-            when (val answer = known?.let { askOne(it, id) } ?: TabletAnswer.OtherTablet) {
-                TabletAnswer.OtherTablet -> askAll(pis - setOfNotNull(known), id).toResult(NOT_FOUND)
-                else -> answer.toResult(ScreenshotResult.Refused("The tablet didn't answer"))
+            if (known != null) {
+                tooLate = DID_NOT_ANSWER
+                val answer = askOne(known, id)
+                if (answer != TabletAnswer.OtherTablet) return@withTimeoutOrNull answer.toResult(DID_NOT_ANSWER)
             }
-        } ?: NOT_FOUND
+            tooLate = NOT_FOUND
+            askAll(pis - setOfNotNull(known), id).toResult(NOT_FOUND)
+        } ?: tooLate
     }
 
     /** The addresses of the Pis which are online, or null if Tailscale doesn't say. */
@@ -77,6 +82,7 @@ class Screenshots(
         }
 
     private companion object {
+        val DID_NOT_ANSWER = ScreenshotResult.Refused("The tablet didn't answer")
         val COULD_NOT_ASK_TAILSCALE = ScreenshotResult.Refused("Couldn't ask Tailscale where the tablet is")
     }
 }

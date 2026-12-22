@@ -23,7 +23,8 @@ in as `admin` and runs `grim`, whose picture is piped back, so that nothing is w
 - **Signing in.** The tablets run Tailscale SSH, which lets Devi in for being nikolai-server on the tailnet. There is no
   key or password, so nothing new in OpenBao.
 - **Which tablet.** Devi's list has device IDs and Tailscale's has machine names, with nothing in common. Devi's command
-  first looks for the device ID in the Pi's `registry.json`, and exits with a status of its own, without a picture, if
+  first looks for the device ID in the Pi's `registry.json`, which has the one in production, and `setup-done.json`,
+  which has the one a beta tablet was set up with in dev, as a tablet has another in each. It exits with a status of its own, without a picture, if
   it's another tablet's. Devi asks the machines tagged `tag:kiosk` which are online, at the same time, and remembers in
   memory which one answered, to ask that one first. An ID goes into the command only if it's twelve hex digits.
 - **To the phone.** The server holds the PNG in memory and answers the app's call over `/rpc` with it, as base64 rather

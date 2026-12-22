@@ -4,11 +4,21 @@ import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.SocketFactory
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -20,6 +30,7 @@ private const val USER = "admin"
 private val SIGN_IN_TIMEOUT = 5.seconds
 private const val POLL_INTERVAL_MS = 20L
 private const val MAX_BYTES = 20_000_000
+private const val MAX_ERROR_BYTES = 2_000
 
 private val ID = Regex("[0-9a-f]{12}")
 private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
@@ -65,35 +76,51 @@ class TabletSsh(
     suspend fun screenshot(address: String, id: String): TabletAnswer {
         // It becomes a part of the command, so nothing else may.
         if (!ID.matches(id)) return TabletAnswer.OtherTablet
-        val session = session(address)
-        return try {
-            // JSch blocks while it signs in and receives.
+        // JSch blocks while it signs in and receives, and only stops when its socket is closed.
+        val sockets = ClosableSocket()
+        val session = session(address, sockets)
+        val answer =
             withTimeoutOrNull(timeout) {
-                runInterruptible(Dispatchers.IO) {
-                    session.connect(SIGN_IN_TIMEOUT.inWholeMilliseconds.toInt())
-                    session.screenshot(id)
+                val closing =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            sockets.close()
+                        }
+                    }
+                try {
+                    runInterruptible(Dispatchers.IO) {
+                        session.connect(SIGN_IN_TIMEOUT.inWholeMilliseconds.toInt())
+                        session.screenshot(id)
+                    }
+                } catch (e: JSchException) {
+                    ensureActive()
+                    log.warn("Couldn't ask {} for a screenshot: {}", address, e.message)
+                    TabletAnswer.Silent
+                } catch (e: IOException) {
+                    ensureActive()
+                    log.warn("Lost {} while it sent a screenshot: {}", address, e.message)
+                    TabletAnswer.Silent
+                } finally {
+                    session.disconnect()
+                    closing.cancel()
                 }
-            } ?: TabletAnswer.Silent
-        } catch (e: JSchException) {
-            log.warn("Couldn't ask {} for a screenshot: {}", address, e.message)
-            TabletAnswer.Silent
-        } catch (e: IOException) {
-            log.warn("Lost {} while it sent a screenshot: {}", address, e.message)
-            TabletAnswer.Silent
-        } finally {
-            session.disconnect()
-        }
+            }
+        if (answer == null) log.warn("{} took longer than {} for a screenshot", address, timeout)
+        return answer ?: TabletAnswer.Silent
     }
 
-    private fun session(address: String): Session =
+    private fun session(address: String, sockets: SocketFactory): Session =
         JSch().getSession(USER, address, port).apply {
             setConfig("StrictHostKeyChecking", "no")
             setConfig("PreferredAuthentications", "none")
             setDaemonThread(true)
+            setSocketFactory(sockets)
         }
 
     private fun Session.screenshot(id: String): TabletAnswer {
-        val errors = ByteArrayOutputStream()
+        val errors = FirstBytes(MAX_ERROR_BYTES)
         val channel = openChannel("exec") as ChannelExec
         channel.setCommand(command(id))
         channel.setErrStream(errors)
@@ -109,19 +136,52 @@ class TabletSsh(
             TOO_OLD -> TabletAnswer.Failed("This tablet's version is too old to take screenshots")
             0 if png.isPng() -> TabletAnswer.Picture(png)
             else -> {
-                log.warn("{} took no screenshot: {}", host, errors.toString(Charsets.UTF_8).trim())
+                log.warn("{} took no screenshot: {}", host, errors.toString().trim())
                 TabletAnswer.Failed("The tablet couldn't take a screenshot. Its screen may be asleep")
             }
         }
     }
 }
 
+/** Opens a session's one socket, which [close] closes even while it's still connecting. */
+private class ClosableSocket : SocketFactory, Closeable {
+    private val socket = Socket()
+
+    override fun createSocket(host: String, port: Int): Socket = socket.apply {
+        connect(InetSocketAddress(host, port), SIGN_IN_TIMEOUT.inWholeMilliseconds.toInt())
+    }
+
+    override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()
+
+    override fun getOutputStream(socket: Socket): OutputStream = socket.getOutputStream()
+
+    override fun close() = socket.close()
+}
+
+/** Keeps the first [max] bytes and drops the others. */
+private class FirstBytes(private val max: Int) : OutputStream() {
+    private val kept = ByteArrayOutputStream()
+
+    override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) =
+        kept.write(bytes, offset, minOf(length, max - kept.size()))
+
+    override fun toString(): String = kept.toString(Charsets.UTF_8)
+}
+
+private const val STATE = "/home/kiosk/.local/state/the-max-mix"
+
 /**
- * Writes a picture of the screen to standard output, if this is the Pi of the tablet [id]. The ID is one whole word of
- * the file, whose other one is a longer secret. The file and the screen belong to the kiosk's user, hence sudo.
+ * Writes a picture of the screen to standard output, if this is the Pi of the tablet [id].
+ *
+ * A tablet has another ID in each environment. registry.json has the one in production, and setup-done.json the one
+ * with which it was last set up, which is that in dev once it has moved there. Either file can be missing. The ID is
+ * one whole word of them, and the only other one is a longer secret. They and the screen belong to the kiosk's user,
+ * hence sudo.
  */
 private fun command(id: String) =
-    "sudo grep -qwF $id /home/kiosk/.local/state/the-max-mix/registry.json || exit $ANOTHER_TABLETS; " +
+    "sudo grep -qswF $id $STATE/registry.json $STATE/setup-done.json || exit $ANOTHER_TABLETS; " +
         "test -x /usr/local/sbin/kiosk-screenshot || exit $TOO_OLD; " +
         "exec sudo /usr/local/sbin/kiosk-screenshot"
 

@@ -107,6 +107,23 @@ class ScreenshotsTest {
     }
 
     @Test
+    fun `says that a tablet it knows didn't answer when it takes too long`() = runTest {
+        answers["max-2"] = { TabletAnswer.Picture(png) }
+        askedFor()
+        answers["max-2"] = { awaitCancellation() }
+
+        assertEquals(ScreenshotResult.Refused("The tablet didn't answer"), screenshots.take(KITCHEN))
+        assertEquals(20_000, currentTime)
+    }
+
+    @Test
+    fun `says so when Tailscale takes too long`() = runTest {
+        val result = Screenshots(hosts = { awaitCancellation() }, ask = { _, _ -> error("asked") }).take(KITCHEN)
+
+        assertEquals(ScreenshotResult.Refused("Couldn't ask Tailscale where the tablet is"), result)
+    }
+
+    @Test
     fun `passes on why the tablet couldn't`() = runTest {
         answers["max-1"] = { TabletAnswer.Silent }
         answers["max-3"] = { TabletAnswer.Failed("Its screen may be asleep") }

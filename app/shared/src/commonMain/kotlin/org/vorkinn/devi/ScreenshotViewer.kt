@@ -40,7 +40,7 @@ internal fun ScreenshotViewer(image: ImageBitmap, description: String, onClose: 
         var size by remember { mutableStateOf(IntSize.Zero) }
         var zoom by remember { mutableStateOf(Zoom()) }
         val gestures = rememberTransformableState { centroid, scale, pan, _ ->
-            zoom = zoom.changed(scale, pan, size, centroid)
+            zoom = zoom.changed(scale, pan, size, IntSize(image.width, image.height), centroid)
         }
         Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { size = it }.transformable(gestures)) {
             Image(
@@ -67,16 +67,24 @@ internal fun ScreenshotViewer(image: ImageBitmap, description: String, onClose: 
  */
 internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero) {
     /**
-     * This after a gesture on a screen of [size], which can't move the picture's edges into it.
+     * This after a gesture on a [screen], whose edges the ones of a larger [picture] can't move away from.
      *
+     * @param picture its own size, before it's fitted to the screen
      * @param around the point on the screen to zoom in on or out from, or unspecified for the middle
      */
-    fun changed(scaleBy: Float, moveBy: Offset, size: IntSize, around: Offset = Offset.Unspecified): Zoom {
+    fun changed(
+        scaleBy: Float,
+        moveBy: Offset,
+        screen: IntSize,
+        picture: IntSize,
+        around: Offset = Offset.Unspecified,
+    ): Zoom {
         val newScale = (scale * scaleBy).coerceIn(1f, MAX_SCALE)
-        val fixed = if (around.isSpecified) around - size.center.toOffset() else Offset.Zero
+        val fixed = if (around.isSpecified) around - screen.center.toOffset() else Offset.Zero
         val moved = fixed - (fixed - offset) * (newScale / scale) + moveBy
-        val maxX = size.width * (newScale - 1) / 2
-        val maxY = size.height * (newScale - 1) / 2
+        val fitted = newScale * minOf(screen.width.toFloat() / picture.width, screen.height.toFloat() / picture.height)
+        val maxX = ((picture.width * fitted - screen.width) / 2).coerceAtLeast(0f)
+        val maxY = ((picture.height * fitted - screen.height) / 2).coerceAtLeast(0f)
         return Zoom(newScale, Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY)))
     }
 }

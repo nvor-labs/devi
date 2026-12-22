@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /** A tablet, as it last reported to countdown-server. */
 @Serializable
 data class Device(
-    /** Twelve hex digits. A tablet which has reported to both environments has the same one in each. */
+    /** Twelve hex digits. A tablet which has reported to both environments has another one in each. */
     val id: String,
     val environment: DeviceEnvironment,
     val name: String?,

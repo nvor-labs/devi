@@ -147,12 +147,14 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 
   2. Run `sudo tailscale set --ssh` on each tablet, and again after a factory reset or a new flash. It cuts off SSH
      connections which are open over the tailnet. From then on Tailscale answers SSH there by the rules above, whatever
-     keys the tablet has. SSH over the local network stays as it is.
+     keys the tablet has. SSH over the local network stays as it is. A tablet which was logged out of the tailnet may not
+     join again by itself after this, as `tailscale up` can refuse to run without `--ssh`: then run
+     `sudo tailscale up --ssh` on it.
 
   The rules can't limit a login to one command, so whatever runs on nikolai-server can then do everything as root on the
   tablets, as can every other device the source covers.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
-  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, and the phone has to be on the
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH, and the phone has to be on the
   tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
   OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
   and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.
