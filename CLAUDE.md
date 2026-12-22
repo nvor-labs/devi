@@ -22,6 +22,8 @@ Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Com
 - `./gradlew detekt`: static analysis, configured in config/detekt/detekt.yml. Fix findings rather than baselining them.
 - `./gradlew :app:androidApp:lintDebug`: Android lint of the app and the libraries it uses.
 - `./gradlew koverHtmlReport`: test coverage of all four modules, in build/reports/kover.
+- `./gradlew buildHealth`: unused and undeclared dependencies. Check its advice before taking it, as it only sees the
+  Android and JVM sides of the multiplatform modules.
 - `lefthook run pre-commit --all-files --no-auto-install`: the pre-commit checks.
 
 ## Build

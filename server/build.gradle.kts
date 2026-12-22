@@ -45,8 +45,8 @@ jib {
 }
 
 dependencies {
-    api(project(":core"))
-    implementation(libs.logback)
+    implementation(project(":core"))
+    runtimeOnly(libs.logback) // Configured by logback.xml; no code names it.
     implementation(libs.google.auth.oauth2)
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.core)

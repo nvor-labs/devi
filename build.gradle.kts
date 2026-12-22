@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.ktor) apply false
     alias(libs.plugins.kover)
+    alias(libs.plugins.dependencyAnalysis)
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.detekt) apply false
     id("devi.formatting")
