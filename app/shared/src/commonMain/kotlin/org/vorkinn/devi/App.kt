@@ -26,7 +26,7 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
     val prsFlow = remember { client.pullRequests() }
     // Null until the first list arrives.
     val prs by prsFlow.collectAsStateWithLifecycle<List<PullRequest>?>(initialValue = null)
-    val devices by rememberFollowed(client, follow = place.tab == AppTab.DEVICES) { devices() }
+    val devices by rememberFollowed(client, follow = place.tab == AppTab.DEVICES) { devices.all() }
     val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
     val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
@@ -55,8 +55,8 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
             DeviceDetailScreen(
                 place.openDevice(devices),
                 onBack = place::back,
-                onScreenshot = client::screenshot,
-                onCheckForUpdate = client::checkForUpdate,
+                onScreenshot = client.devices::screenshot,
+                onCheckForUpdate = client.devices::checkForUpdate,
             )
         place.alertsOpen -> OpenAlerts(alerts, prs, place)
         else ->

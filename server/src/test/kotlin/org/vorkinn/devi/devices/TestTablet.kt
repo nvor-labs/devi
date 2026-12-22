@@ -67,14 +67,14 @@ object TestTablet {
     /** Has the tablet run [command] to say what its channel has, and forgets what it [ran]. */
     fun updatesAre(command: String) {
         run("rm -f $RAN")
-        container.copyFileToContainer(executable("echo \"kiosk-update $*\" >> $RAN\n$command"), UPDATE)
+        container.copyFileToContainer(executable(noting("kiosk-update") + command), UPDATE)
     }
 
     fun hasNoUpdates() = run("rm -f $UPDATE")
 
     fun startsServices(yes: Boolean) =
         container.copyFileToContainer(
-            executable("echo \"systemctl $*\" >> $RAN\nexit ${if (yes) 0 else 1}"),
+            executable(noting("systemctl") + "exit ${if (yes) 0 else 1}"),
             SYSTEMCTL,
         )
 
@@ -92,5 +92,8 @@ object TestTablet {
         check(result.exitCode == 0) { result.stderr }
     }
 }
+
+/** Has a script note that it ran as [name], and with what. */
+private fun noting(name: String) = """echo "$name $*" >> $RAN""" + "\n"
 
 private fun executable(script: String) = Transferable.of("#!/bin/sh\n$script\n", "755".toInt(radix = 8))

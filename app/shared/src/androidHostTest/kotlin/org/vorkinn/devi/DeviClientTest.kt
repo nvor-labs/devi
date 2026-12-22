@@ -424,7 +424,7 @@ class DeviClientTest {
 
         withServer(flowOf(emptyList()), screenshot = screenshot) { url ->
             val result = runBlocking {
-                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).screenshot("a1b2c3d4e5f6") }
+                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).devices.screenshot("a1b2c3d4e5f6") }
             }
 
             assertContentEquals(png, assertIs<ScreenshotResult.Taken>(result).png)
@@ -438,7 +438,7 @@ class DeviClientTest {
 
         assertEquals(
             ScreenshotResult.Refused("No answer from the server"),
-            client.screenshot("a1b2c3d4e5f6"),
+            client.devices.screenshot("a1b2c3d4e5f6"),
         )
         assertEquals(30_000, currentTime)
     }
@@ -456,7 +456,9 @@ class DeviClientTest {
 
         withServer(flowOf(emptyList()), checkForUpdate = { results[it.toInt()] }) { url ->
             val received = runBlocking {
-                withTimeout(20.seconds) { results.indices.map { DeviClient({ TOKEN }, url).checkForUpdate("$it") } }
+                withTimeout(20.seconds) {
+                    results.indices.map { DeviClient({ TOKEN }, url).devices.checkForUpdate("$it") }
+                }
             }
 
             assertEquals(results, received)
@@ -469,7 +471,7 @@ class DeviClientTest {
 
         assertEquals(
             UpdateResult.Refused("No answer from the server. The tablet may be checking all the same"),
-            client.checkForUpdate("a1b2c3d4e5f6"),
+            client.devices.checkForUpdate("a1b2c3d4e5f6"),
         )
         assertEquals(90_000, currentTime)
     }

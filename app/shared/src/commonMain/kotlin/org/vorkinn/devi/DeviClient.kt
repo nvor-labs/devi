@@ -8,10 +8,6 @@ import kotlinx.rpc.withService
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.containers.RestartResult
-import org.vorkinn.devi.devices.Device
-import org.vorkinn.devi.devices.DeviceService
-import org.vorkinn.devi.devices.ScreenshotResult
-import org.vorkinn.devi.devices.UpdateResult
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
@@ -24,12 +20,6 @@ import org.vorkinn.devi.releases.StartResult
 
 private val DETAIL_TIMEOUT = 30.seconds
 private val ANSWER_TIMEOUT = 30.seconds
-
-/** Longer than the server waits for the tablet, for the picture to come over too. */
-private val SCREENSHOT_TIMEOUT = 30.seconds
-
-/** Longer than the server waits for the tablet, which has more to tell than that there was no answer. */
-private val UPDATE_TIMEOUT = 90.seconds
 
 private val NOT_KNOWN_TO_HAVE_STARTED =
     StartResult.Refused(
@@ -50,21 +40,10 @@ class DeviClient(
 
     val notifications = NotificationClient(server)
 
+    val devices = DeviceClient(server)
+
     /** The open pull requests, for as long as this is collected. */
     fun pullRequests(): Flow<List<PullRequest>> = server.following { withService<GitHubService>().pullRequests() }
-
-    /** The tablets of every environment, for as long as this is collected. */
-    fun devices(): Flow<List<Device>> = server.following { withService<DeviceService>().devices() }
-
-    /** Has the server take a picture of a tablet's screen, as [DeviceService.screenshot] describes. */
-    suspend fun screenshot(id: String): ScreenshotResult =
-        server.askedOnce(SCREENSHOT_TIMEOUT) { withService<DeviceService>().screenshot(id) }
-            ?: ScreenshotResult.Refused("No answer from the server")
-
-    /** Has the server tell a tablet to check for an update, as [DeviceService.checkForUpdate] describes. */
-    suspend fun checkForUpdate(id: String): UpdateResult =
-        server.askedOnce(UPDATE_TIMEOUT) { withService<DeviceService>().checkForUpdate(id) }
-            ?: UpdateResult.Refused("No answer from the server. The tablet may be checking all the same")
 
     /** The containers on every environment's host, for as long as this is collected. */
     fun containers(): Flow<List<Container>> = server.following { withService<ContainerService>().containers() }
