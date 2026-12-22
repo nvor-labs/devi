@@ -126,6 +126,7 @@ class GitHubAppAuthTest {
     }
 
     /** The key as GitHub's .pem file holds it (PKCS #1), which is what follows Java's 26-byte PKCS #8 header. */
+    @Suppress("StringShouldBeRawString") // The newlines of a .pem file.
     private fun privateKeyBase64(): String {
         val der = keyPair.private.encoded.drop(26).toByteArray()
         val body = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der)

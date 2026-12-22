@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // Platform.<platform>.kt holds the actuals of Platform.kt.
+
 package org.vorkinn.devi
 
 import android.os.Build

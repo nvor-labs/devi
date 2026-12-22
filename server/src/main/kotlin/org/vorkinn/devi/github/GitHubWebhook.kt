@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // Named after the route, not the Change it reports.
+
 package org.vorkinn.devi.github
 
 import io.ktor.http.HttpStatusCode
@@ -45,7 +47,7 @@ fun Route.gitHubWebhook(secret: String, onChange: (Change) -> Unit) {
         val payload =
             try {
                 Json.parseToJsonElement(body.decodeToString()) as? JsonObject
-            } catch (e: SerializationException) {
+            } catch (ignored: SerializationException) {
                 null
             } ?: return@post call.respond(HttpStatusCode.BadRequest)
 
@@ -66,6 +68,7 @@ private fun isSigned(body: ByteArray, signature: String?, key: SecretKeySpec): B
  * What the event in [payload] changed: the pull requests it names, or the whole list if it names none, as a push or a
  * commit status does.
  */
+@Suppress("ReturnCount") // Each early return is one kind of event.
 private fun changes(payload: JsonObject): List<Change> {
     val repository = payload.obj("repository") ?: return listOf(Change.All)
     val owner = repository.obj("owner")?.string("login") ?: return listOf(Change.All)

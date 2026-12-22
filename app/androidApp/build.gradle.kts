@@ -46,6 +46,13 @@ android {
     buildFeatures {
         compose = true
     }
+    lint {
+        // Lints :app:shared and :core along with the app.
+        checkDependencies = true
+        sarifReport = true
+        abortOnError = true
+        warningsAsErrors = false
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

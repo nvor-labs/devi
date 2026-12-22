@@ -78,6 +78,6 @@ internal suspend fun AuthState.freshAccessToken(authService: AuthorizationServic
 
 @Preview
 @Composable
-fun AppAndroidPreview() {
+private fun AppAndroidPreview() {
     PullRequestList(emptyList())
 }
