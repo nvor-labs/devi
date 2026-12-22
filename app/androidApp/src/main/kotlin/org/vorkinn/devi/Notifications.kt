@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
+import org.json.JSONArray
+import org.json.JSONException
 
 /**
  * What a notification is about.
@@ -56,8 +58,33 @@ internal fun showNotification(context: Context, data: Map<String, String>) {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-    manager.notify(subject.tag, 0, notification)
+    val id = data["id"]
+    if (id != null) {
+        choices(data["choices"]).forEachIndexed { index, choice ->
+            // The app sends the answer, as it has the user's sign-in. The server then takes the notification down.
+            val answer =
+                PendingIntent.getActivity(
+                    context,
+                    "${subject.tag}/$index".hashCode(),
+                    answerIntent(context, id, choice),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            notification.addAction(0, choice, answer)
+        }
+    }
+    manager.notify(subject.tag, 0, notification.build())
+}
+
+/** What a question can be answered with: a JSON list of texts. None for anything else. */
+private fun choices(json: String?): List<String> {
+    if (json == null) return emptyList()
+    return try {
+        val list = JSONArray(json)
+        val choices = (0 until list.length()).map { list.get(it) }
+        if (choices.all { it is String }) choices.map { "$it" } else emptyList()
+    } catch (_: JSONException) {
+        emptyList()
+    }
 }
 
 /**

@@ -127,6 +127,39 @@ class NotificationTest {
     }
 
     @Test
+    fun `a question has a button for each choice, which opens the app with that answer`() {
+        showNotification(context, senderMessage("7") + ("choices" to """["Approve","No, \"wait\""]"""))
+
+        val actions = shown().single().actions
+        assertEquals(listOf("Approve", "No, \"wait\""), actions.map { "${it.title}" })
+        val opened = actions.map { shadowOf(it.actionIntent).savedIntent }
+        assertEquals(setOf(MainActivity::class.java.name), opened.map { it.component?.className }.toSet())
+        assertEquals(
+            listOf(Destination.Answer("7", "Approve"), Destination.Answer("7", "No, \"wait\"")),
+            opened.map { it.destination },
+        )
+        // Or Android would hand both buttons the same one.
+        assertEquals(2, actions.map { it.actionIntent }.toSet().size)
+    }
+
+    @Test
+    fun `choices this version can't read show the notification without buttons`() {
+        listOf("Approve", "{}", """["Approve", 1]""", "[]").forEachIndexed { index, choices ->
+            showNotification(context, senderMessage("$index") + ("choices" to choices))
+        }
+
+        assertEquals(4, shown().size)
+        assertEquals(emptyList(), shown().flatMap { it.actions?.toList().orEmpty() })
+    }
+
+    @Test
+    fun `an answer isn't given again when the app is opened from the recent apps`() {
+        val again = answerIntent(context, "7", "Approve").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+
+        assertEquals(Destination.Alerts, again.destination)
+    }
+
+    @Test
     fun `a message without the fields, or with a link which isn't a web page, shows nothing`() {
         showNotification(context, emptyMap())
         showNotification(context, message("Checks failed", "file:///etc/hosts"))
