@@ -45,9 +45,7 @@ class NotificationCentre(
         sent
     }
 
-    /**
-     * Takes out every one which [matches], and has the phones take them down. Returns them once the rest is saved.
-     */
+    /** Takes out every one which [matches], and has the phones take them down. Returns them once the rest is saved. */
     suspend fun remove(matches: (SentNotification) -> Boolean): List<SentNotification> = mutex.withLock {
         val (removed, kept) = latest.value.partition(matches)
         if (removed.isEmpty()) return@withLock removed

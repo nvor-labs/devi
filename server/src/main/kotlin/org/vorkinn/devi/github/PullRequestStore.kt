@@ -24,6 +24,8 @@ private const val MAX_RETRIES = 3
  * @param coalesceDelay how long to collect changes before fetching, as one CI run sends many events
  * @param retryDelay how long to wait for GitHub to work out whether a pull request can be merged
  * @param notify told of each change to a pull request which is worth a notification
+ * @param alerted the URLs of the pull requests which have a notification
+ * @param closed told of each single pull request it fetched which is merged, closed or no longer there
  */
 class PullRequestStore(
     private val gitHub: GitHubClient,
@@ -31,6 +33,8 @@ class PullRequestStore(
     private val coalesceDelay: Duration = 1.seconds,
     private val retryDelay: Duration = 10.seconds,
     private val notify: (Notification) -> Unit = {},
+    private val alerted: () -> Collection<String> = { emptyList() },
+    private val closed: (Change.One) -> Unit = {},
 ) {
     private class Request(val change: Change, val retries: Int = 0)
 
@@ -86,6 +90,7 @@ class PullRequestStore(
                             .also {
                                 prs.value = it
                                 watcher.list(it).forEach(notify)
+                                lookUpAlerted(it)
                             }
                     is Change.One -> listOfNotNull(update(change)).onEach { watcher.one(it).forEach(notify) }
                 }
@@ -99,9 +104,25 @@ class PullRequestStore(
         }
     }
 
-    /** Puts the pull request in the list, or takes it out if it's no longer open. Returns it if it's open. */
+    /**
+     * Has each pull request fetched which has a notification without being among the [open] ones. It may have been
+     * merged without a webhook saying so, but the search can also miss an open one for a moment.
+     */
+    private fun lookUpAlerted(open: List<PullRequest>) {
+        alerted()
+            .mapNotNull { Change.One.of(it) }
+            .distinct()
+            .filter { change -> open.none { change.isAt(it.url) } }
+            .forEach(::refresh)
+    }
+
+    /**
+     * Puts the pull request in the list, or takes it out and tells [closed] if it's no longer open. Returns it if it's
+     * open.
+     */
     private suspend fun update(change: Change.One): PullRequest? {
         val pr = gitHub.getPullRequest(change.owner, change.repo, change.number)?.takeIf { it.isOpen }
+        if (pr == null) closed(change)
         val path = "/${change.owner}/${change.repo}/pull/${change.number}"
         val list = prs.value
         val index = list.indexOfFirst { it.url.endsWith(path, ignoreCase = true) }

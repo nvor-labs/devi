@@ -1,7 +1,10 @@
 package org.vorkinn.devi
 
+import com.apollographql.mockserver.MockRequest
+import com.apollographql.mockserver.MockRequestBase
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
+import com.apollographql.mockserver.MockServerHandler
 import com.apollographql.mockserver.awaitRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -16,6 +19,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.testing.testApplication
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -386,6 +390,56 @@ class ApplicationTest {
             }
 
         assertEquals(listOf("Merge conflict"), received.map { it.notification.title })
+    }
+
+    @Test
+    fun `a merged pull request's notifications leave the list`() = testApplication {
+        // The pull request as GitHub has it now, which it answers every question from.
+        val pullRequest = AtomicReference(pullRequestJson(number = 1))
+        val handler =
+            object : MockServerHandler {
+                override fun handle(request: MockRequestBase): MockResponse {
+                    val now = pullRequest.get()
+                    val open = if ("\"OPEN\"" in now) now else ""
+                    val search = "GetOpenPullRequests" in (request as MockRequest).body.utf8()
+                    val data =
+                        if (search) """{ "search": { "nodes": [$open] } }"""
+                        else """{ "repository": { "pullRequest": $now } }"""
+                    return MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body("""{ "data": $data }""")
+                        .build()
+                }
+            }
+        val gitHub = MockServer.Builder().handler(handler).build().also { opened += it }
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
+                refreshInterval = 50.milliseconds,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                coalesceDelay = 10.milliseconds,
+                fcmServiceAccount = null,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+        val notifications = rpcClient.withService<NotificationService>()
+
+        // The first list only says what there is.
+        withTimeout(10.seconds) { rpcClient.withService<GitHubService>().pullRequests().first { it.isNotEmpty() } }
+        pullRequest.set(pullRequestJson(number = 1, mergeable = "CONFLICTING"))
+        val told = withTimeout(10.seconds) { notifications.notifications().first { it.isNotEmpty() } }
+        pullRequest.set(pullRequestJson(number = 1, state = "MERGED"))
+        val left = withTimeout(10.seconds) { notifications.notifications().first { it.isEmpty() } }
+
+        assertEquals(listOf("Merge conflict"), told.map { it.notification.title })
+        assertEquals(emptyList(), left)
     }
 
     @Test

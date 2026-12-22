@@ -210,7 +210,9 @@ class FcmSenderTest {
         installations.register("phone")
 
         sender.dismiss(
-            sent(Notification("Unhealthy", "caddy", Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy")))
+            sent(
+                Notification("Unhealthy", "caddy", Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy"))
+            )
         )
         sender.dismiss(sent(Notification("Failed", "Disk full", Subject.Sender("backup", null))))
 
