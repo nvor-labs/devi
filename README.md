@@ -159,11 +159,12 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   now. The app says what the channel has, not whether the installation succeeds: once it has, the tablet reports its new
   version. Everyone who can sign in to the app can start one.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
-  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH, and the phone has to be on the
-  tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
-  OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
-  and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.
-  To list them when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH. If the
+  phone isn't on the tailnet, Devi first has the Tailscale app connect, on Android only, and waits up to 10 seconds for
+  it. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an OAuth client with
+  only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis and other Linux
+  machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to. To list them
+  when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 
