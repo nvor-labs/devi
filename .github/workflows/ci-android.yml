@@ -33,13 +33,9 @@ jobs:
       # Accepts the SDK licenses, so the Android Gradle Plugin can install any SDK package the runner lacks.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      # Pull requests save a cache too, which only they can read, so their next push starts from it. Not from forks.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
-          cache-read-only: >-
-            ${{ github.event_name == 'pull_request'
-            && github.event.pull_request.head.repo.full_name != github.repository }}
 
       # Only the versions which decide what Robolectric downloads, so other changes to the catalog keep the cache.
       - name: Compute the Robolectric cache key
@@ -113,13 +109,9 @@ jobs:
       # Accepts the SDK licenses, so the Android Gradle Plugin can install any SDK package the runner lacks.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      # Pull requests save a cache too, which only they can read, so their next push starts from it. Not from forks.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
-          cache-read-only: >-
-            ${{ github.event_name == 'pull_request'
-            && github.event.pull_request.head.repo.full_name != github.repository }}
 
       - name: Assemble and lint
         run: ./gradlew :app:androidApp:assembleDebug :app:androidApp:lintDebug --stacktrace

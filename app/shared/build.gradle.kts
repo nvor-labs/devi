@@ -76,9 +76,3 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
-
-tasks.withType<Test>().configureEach {
-    // Only here, as :app:androidApp has too few tests to make up for starting a second JVM.
-    maxParallelForks = 2
-    maxHeapSize = "1536m"
-}
