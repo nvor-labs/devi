@@ -72,6 +72,7 @@ kotlin {
             implementation(libs.robolectric)
             implementation(libs.ktor.serverNetty)
             implementation(libs.kotlinx.rpc.krpc.ktor.server)
+            implementation(libs.kotlinx.coroutines.test)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)

@@ -12,26 +12,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
+import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationRequest
 import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
 import androidx.core.net.toUri
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 private const val ISSUER = "https://id.vorkinn.org"
 private const val CLIENT_ID = "e319f492-918e-4955-b597-f61f1eb845a8"
 
 class MainActivity : ComponentActivity() {
     private lateinit var authService: AuthorizationService
-    private var accessToken by mutableStateOf<String?>(null)
+    private var authState by mutableStateOf<AuthState?>(null)
 
     private val loginLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val response = AuthorizationResponse.fromIntent(result.data!!)
-        authService.performTokenRequest(response!!.createTokenExchangeRequest()) { tokens, _ ->
-            accessToken = tokens?.accessToken
+        authService.performTokenRequest(response!!.createTokenExchangeRequest()) { tokens, error ->
+            if (tokens != null) {
+                authState = AuthState(response, null).apply { update(tokens, error) }
+            }
         }
     }
 
@@ -44,11 +49,11 @@ class MainActivity : ComponentActivity() {
             loginLauncher.launch(authService.getAuthorizationRequestIntent(signInRequest(config!!)))
         }
         setContent {
-            val token = accessToken
-            if (token == null) {
+            val state = authState
+            if (state == null) {
                 Text("Logging in…")
             } else {
-                val client = remember(token) { DeviClient(accessToken = token) }
+                val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
                 App(client)
             }
         }
@@ -59,7 +64,14 @@ internal fun signInRequest(config: AuthorizationServiceConfiguration): Authoriza
     AuthorizationRequest.Builder(
         config, CLIENT_ID, ResponseTypeValues.CODE,
         "org.vorkinn.devi:/oauth2redirect".toUri(),
-    ).setScopes("openid").build()
+        // offline_access asks for a refresh token, so reconnecting still works once the access token has expired.
+    ).setScopes("openid", "offline_access").build()
+
+/** The access token, refreshed first if it has expired. Null if that fails. */
+internal suspend fun AuthState.freshAccessToken(authService: AuthorizationService): String? =
+    suspendCancellableCoroutine { continuation ->
+        performActionWithFreshTokens(authService) { accessToken, _, _ -> continuation.resume(accessToken) }
+    }
 
 @Preview
 @Composable

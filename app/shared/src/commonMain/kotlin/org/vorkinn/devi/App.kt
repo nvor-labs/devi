@@ -11,7 +11,7 @@ import org.vorkinn.devi.github.PullRequest
 
 @Composable
 fun App(client: DeviClient) {
-    val prsFlow = remember { client.gitHub.pullRequests() }
+    val prsFlow = remember { client.pullRequests() }
     val prs by prsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     PullRequestList(prs)
 }
