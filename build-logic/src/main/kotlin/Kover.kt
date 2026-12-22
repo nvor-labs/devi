@@ -6,6 +6,13 @@ import org.gradle.kotlin.dsl.configure
 internal fun Project.configureKover() {
     pluginManager.apply("org.jetbrains.kotlinx.kover")
     extensions.configure<KoverProjectExtension> {
+        currentProject {
+            instrumentation {
+                // Robolectric and the rest of the Android framework it loads, which no report shows. Kover already
+                // leaves out android.* and com.android.* itself.
+                excludedClasses.addAll("org.robolectric.*", "libcore.*", "dalvik.*")
+            }
+        }
         reports {
             filters {
                 excludes {
