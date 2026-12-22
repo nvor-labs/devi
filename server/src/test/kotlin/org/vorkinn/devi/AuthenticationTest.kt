@@ -56,6 +56,7 @@ class AuthenticationTest {
     }
 
     /** Opens a WebSocket to /rpc as the RPC client would, and returns the status line of the answer. */
+    @Suppress("StringShouldBeRawString") // HTTP needs \r\n, which a raw string can't spell.
     private fun handshake(port: Int, token: String?): String =
         Socket("127.0.0.1", port).use { socket ->
             socket.soTimeout = 10_000
@@ -64,7 +65,8 @@ class AuthenticationTest {
                 .getOutputStream()
                 .write(
                     ("GET /rpc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
-                            "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n$authorization\r\n")
+                            "Sec-WebSocket-Version: 13\r\n" +
+                            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n$authorization\r\n")
                         .toByteArray()
                 )
             socket.getInputStream().bufferedReader().readLine()

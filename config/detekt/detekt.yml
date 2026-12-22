@@ -1,0 +1,15 @@
+# Changes to detekt's default configuration, which this builds upon.
+naming:
+  FunctionNaming:
+    # Composables are named like the UI they emit.
+    ignoreAnnotated: [ 'Composable' ]
+
+complexity:
+  CyclomaticComplexMethod:
+    # A `when` that only maps one enum to another isn't complex.
+    ignoreSimpleWhenEntries: true
+
+style:
+  WildcardImport:
+    # Apollo's test data builders, a function per GraphQL type.
+    excludeImports: [ 'org.vorkinn.devi.github.graphql.builder.*' ]

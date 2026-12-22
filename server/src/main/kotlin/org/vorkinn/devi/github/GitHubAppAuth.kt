@@ -7,6 +7,7 @@ import com.apollographql.apollo.exception.ApolloNetworkException
 import com.apollographql.apollo.network.http.HttpInterceptor
 import com.apollographql.apollo.network.http.HttpInterceptorChain
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest as JavaHttpRequest
@@ -67,6 +68,7 @@ class GitHubAppAuth(
     }
 
     /** Throws only [com.apollographql.apollo.exception.ApolloException]s, like the request that needs the token. */
+    @Suppress("ThrowsCount") // One for each way the call fails.
     private suspend inline fun <reified T> send(method: String, path: String): T {
         val request =
             JavaHttpRequest.newBuilder(URI("$apiUrl$path"))
@@ -80,7 +82,7 @@ class GitHubAppAuth(
                 withTimeoutOrNull(timeout) {
                     httpClient.sendAsync(request, JavaHttpResponse.BodyHandlers.ofString()).await()
                 } ?: throw ApolloNetworkException("Signing in as the GitHub App timed out: $method $path")
-            if (response.statusCode() !in 200..299) {
+            if (response.statusCode() !in HttpURLConnection.HTTP_OK..<HttpURLConnection.HTTP_MULT_CHOICE) {
                 throw ApolloHttpException(
                     statusCode = response.statusCode(),
                     headers = emptyList(),
@@ -91,7 +93,7 @@ class GitHubAppAuth(
             return json.decodeFromString(response.body())
         } catch (e: IOException) {
             throw ApolloNetworkException("Signing in as the GitHub App failed: $method $path", e)
-        } catch (e: SerializationException) {
+        } catch (ignored: SerializationException) {
             // Without the cause, whose message quotes the response and so could put a token in the log.
             throw ApolloNetworkException("Signing in as the GitHub App failed: unexpected response to $method $path")
         }
@@ -144,4 +146,6 @@ private fun toPkcs8(pkcs1: ByteArray): ByteArray {
 
 /** Every value here is a few hundred bytes or more, so the length always takes the four-byte long form. */
 private fun der(tag: Int, content: ByteArray): ByteArray =
-    byteArrayOf(tag.toByte(), 0x84.toByte()) + ByteBuffer.allocate(4).putInt(content.size).array() + content
+    byteArrayOf(tag.toByte(), 0x84.toByte()) +
+        ByteBuffer.allocate(Int.SIZE_BYTES).putInt(content.size).array() +
+        content

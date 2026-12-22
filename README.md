@@ -37,9 +37,17 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Server tests: `./gradlew :server:test`
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 
+### Formatting and lint
+
+- Format the Kotlin: `./gradlew spotlessApply` (`spotlessCheck` only checks)
+- Static analysis: `./gradlew detekt`
+- Android lint: `./gradlew :app:androidApp:lintDebug`
+
+CI runs all three.
+
 ### Git hooks
 
-The pre-commit hook scans for secrets and checks the workflows, the compose file and JSON files. It needs Docker
+The pre-commit hook scans for secrets and checks Kotlin formatting, the workflows, the compose file and JSON files. It needs Docker
 running for the compose check. To install it:
 
 ```shell
