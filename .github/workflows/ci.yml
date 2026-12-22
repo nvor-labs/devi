@@ -64,6 +64,7 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
+              - 'build-logic/**'
               - 'gradlew'
               - '.github/workflows/ci.yml'
             core_common:
@@ -94,6 +95,11 @@ jobs:
               - '.github/workflows/ci-android.yml'
             wf_ios:
               - '.github/workflows/ci-ios.yml'
+
+  lint:
+    uses: ./.github/workflows/ci-lint.yml
+    secrets:
+      GRADLE_CACHE_ENCRYPTION_KEY: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
 
   server:
     needs: [ changes ]

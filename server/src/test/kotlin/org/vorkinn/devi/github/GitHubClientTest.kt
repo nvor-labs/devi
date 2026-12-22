@@ -6,6 +6,11 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -13,13 +18,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.builder.*
 import org.vorkinn.devi.github.graphql.type.MergeableState
-import org.vorkinn.devi.github.graphql.type.StatusState
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
-import kotlin.time.Instant
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
+import org.vorkinn.devi.github.graphql.type.StatusState
 
 class GitHubClientTest {
 
@@ -27,17 +27,15 @@ class GitHubClientTest {
 
     @Test
     fun `server error throws`() = runTest {
-        mockServer.enqueue(MockResponse.Builder()
-            .body("Internal server error")
-            .statusCode(500)
-            .build())
+        mockServer.enqueue(MockResponse.Builder().body("Internal server error").statusCode(500).build())
         val error = assertFailsWith<ApolloHttpException> { getPullRequest() }
         assertEquals(500, error.statusCode)
     }
 
     @Test
     fun `missing pull request returns null`() = runTest {
-        mockServer.enqueueJson("""
+        mockServer.enqueueJson(
+            """
             {
               "data": { "repository": { "pullRequest": null } },
               "errors": [{
@@ -46,13 +44,15 @@ class GitHubClientTest {
                 "message": "Could not resolve to a PullRequest with the number of 1."
               }]
             }
-        """)
+        """
+        )
         assertNull(getPullRequest())
     }
 
     @Test
     fun `GraphQL error other than not found throws`() = runTest {
-        mockServer.enqueueJson("""
+        mockServer.enqueueJson(
+            """
             {
               "data": { "repository": null },
               "errors": [{
@@ -61,14 +61,16 @@ class GitHubClientTest {
                 "message": "Resource not accessible by personal access token"
               }]
             }
-        """)
+        """
+        )
         val error = assertFailsWith<ApolloGraphQLException> { getPullRequest() }
         assertEquals("Resource not accessible by personal access token", error.error.message)
     }
 
     @Test
     fun `timestamps are parsed`() = runTest {
-        mockServer.enqueueJson("""
+        mockServer.enqueueJson(
+            """
             {
               "data": {
                 "repository": {
@@ -91,7 +93,8 @@ class GitHubClientTest {
                 }
               }
             }
-        """)
+        """
+        )
         val pr = getPullRequest()!!
         assertEquals(Instant.parse("2026-01-02T03:04:05Z"), pr.autoMergeRequestEnabledAt)
         assertEquals(Instant.parse("2026-02-03T04:05:06Z"), pr.updatedAt)
@@ -109,19 +112,21 @@ class GitHubClientTest {
     fun `open pull requests are searched for in the organization`() = runTest {
         mockServer.enqueueSearchResult("")
         getOpenPullRequests()
-        val variables = Json.parseToJsonElement(mockServer.awaitRequest().body.utf8())
-            .jsonObject.getValue("variables").jsonObject
+        val variables =
+            Json.parseToJsonElement(mockServer.awaitRequest().body.utf8()).jsonObject.getValue("variables").jsonObject
         assertEquals("is:pr is:open org:nvor-labs", variables.getValue("query").jsonPrimitive.content)
     }
 
     @Test
     fun `open pull requests keep their order and skip results that are not pull requests`() = runTest {
-        mockServer.enqueueSearchResult("""
+        mockServer.enqueueSearchResult(
+            """
             ${pullRequestJson(number = 2, isDraft = true)},
             null,
             { "__typename": "Issue" },
             ${pullRequestJson(number = 1, isDraft = false)}
-        """)
+        """
+        )
         assertEquals(
             listOf(2 to PullRequestState.DRAFT, 1 to PullRequestState.OPEN),
             getOpenPullRequests().map { it.number to it.state },
@@ -137,12 +142,14 @@ class GitHubClientTest {
 
     @Test
     fun `GraphQL error while listing open pull requests throws even with partial data`() = runTest {
-        mockServer.enqueueJson("""
+        mockServer.enqueueJson(
+            """
             {
               "data": { "search": { "nodes": [${pullRequestJson(number = 1, isDraft = false)}] } },
               "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }]
             }
-        """)
+        """
+        )
         val error = assertFailsWith<ApolloGraphQLException> { getOpenPullRequests() }
         assertEquals("API rate limit exceeded", error.error.message)
     }

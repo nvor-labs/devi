@@ -3,12 +3,12 @@ package org.vorkinn.devi
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationTest {

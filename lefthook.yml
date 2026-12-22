@@ -1,0 +1,27 @@
+# Fast checks only; tests are CI's job. Install the hooks with `lefthook install`.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: gitleaks
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+
+    - name: actionlint
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: actionlint
+
+    - name: zizmor
+      glob: ".github/**/*.{yml,yaml}"
+      run: zizmor --offline .github
+
+    - name: compose
+      glob: "{docker-compose.yml,scripts/check-compose.sh}"
+      run: ./scripts/check-compose.sh
+
+    - name: json
+      glob: "*.json"
+      run: jq empty {staged_files}
+
+    # ktfmt through Spotless, so the version is the one CI uses.
+    - name: format
+      glob: "*.{kt,kts}"
+      run: ./gradlew spotlessCheck --quiet

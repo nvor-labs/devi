@@ -1,6 +1,7 @@
 rootProject.name = "devi"
 
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {
@@ -28,6 +29,9 @@ dependencyResolutionManagement {
 }
 
 include(":app:androidApp")
+
 include(":app:shared")
+
 include(":core")
+
 include(":server")

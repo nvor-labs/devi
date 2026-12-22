@@ -10,6 +10,8 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.request.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
+import java.net.ServerSocket
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.krpc.ktor.server.Krpc
@@ -20,8 +22,6 @@ import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
 import org.vorkinn.devi.notifications.NotificationService
-import java.net.ServerSocket
-import kotlin.time.Instant
 
 const val TOKEN = "test-token"
 
@@ -36,20 +36,23 @@ fun withServer(
     register: suspend (installationId: String) -> Unit = {},
     block: (url: String) -> Unit,
 ) {
-    val server = embeddedServer(Netty, port = port, host = "127.0.0.1") {
-        intercept(ApplicationCallPipeline.Plugins) {
-            if (call.request.header(HttpHeaders.Authorization) != "Bearer $token") {
-                call.respond(HttpStatusCode.Unauthorized)
-                finish()
-            }
-        }
-        install(Krpc)
-        routing {
-            rpc("/rpc") {
-                rpcConfig { serialization { json() } }
-                registerService<GitHubService> {
-                    object : GitHubService {
-                        override fun pullRequests() = pullRequests
+    val server =
+        embeddedServer(Netty, port = port, host = "127.0.0.1") {
+                intercept(ApplicationCallPipeline.Plugins) {
+                    if (call.request.header(HttpHeaders.Authorization) != "Bearer $token") {
+                        call.respond(HttpStatusCode.Unauthorized)
+                        finish()
+                    }
+                }
+                install(Krpc)
+                routing {
+                    rpc("/rpc") {
+                        rpcConfig { serialization { json() } }
+                        registerService<GitHubService> {
+                            object : GitHubService {
+                                override fun pullRequests() = pullRequests
+                            }
+                        }
                     }
                 }
                 registerService<NotificationService> {
@@ -58,8 +61,7 @@ fun withServer(
                     }
                 }
             }
-        }
-    }.start()
+            .start()
     try {
         val boundPort = runBlocking { server.engine.resolvedConnectors().first().port }
         block(serverUrl(boundPort))
@@ -73,17 +75,18 @@ fun serverUrl(port: Int) = "ws://127.0.0.1:$port/rpc"
 /** A port nothing listens on, for a server which is started, stopped and started again. */
 fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
-fun pullRequest(number: Int, title: String) = PullRequest(
-    number = number,
-    title = title,
-    url = "https://github.com/nvor-labs/devi/pull/$number",
-    author = null,
-    state = PullRequestState.OPEN,
-    baseRefName = "main",
-    headRefName = "feature/$number",
-    statusCheckRollupState = null,
-    mergeableState = PullRequestMergeableState.MERGEABLE,
-    autoMergeRequestEnabledAt = null,
-    viewerCanEnableAutoMerge = false,
-    updatedAt = Instant.parse("2026-01-02T03:04:05Z"),
-)
+fun pullRequest(number: Int, title: String) =
+    PullRequest(
+        number = number,
+        title = title,
+        url = "https://github.com/nvor-labs/devi/pull/$number",
+        author = null,
+        state = PullRequestState.OPEN,
+        baseRefName = "main",
+        headRefName = "feature/$number",
+        statusCheckRollupState = null,
+        mergeableState = PullRequestMergeableState.MERGEABLE,
+        autoMergeRequestEnabledAt = null,
+        viewerCanEnableAutoMerge = false,
+        updatedAt = Instant.parse("2026-01-02T03:04:05Z"),
+    )

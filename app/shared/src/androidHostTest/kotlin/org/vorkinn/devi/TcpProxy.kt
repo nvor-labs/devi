@@ -1,19 +1,18 @@
 package org.vorkinn.devi
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /** Forwards connections to [targetPort], and can cut the open ones or make them go silently dead. */
 class TcpProxy(private val targetPort: Int) : AutoCloseable {
 
     private class Connection(val client: Socket, val server: Socket) {
-        @Volatile
-        var dead = false
+        @Volatile var dead = false
     }
 
     private val listener = ServerSocket(0)
@@ -21,7 +20,8 @@ class TcpProxy(private val targetPort: Int) : AutoCloseable {
 
     private val open = MutableStateFlow(0)
 
-    val port: Int get() = listener.localPort
+    val port: Int
+        get() = listener.localPort
 
     /** How many connections the client still has open. */
     val openConnections: StateFlow<Int> = open
@@ -59,18 +59,19 @@ class TcpProxy(private val targetPort: Int) : AutoCloseable {
     /** Stops forwarding on the connections open now, without closing them. Later connections work. */
     fun killSilently() = connections.forEach { it.dead = true }
 
-    private fun pump(connection: Connection, from: Socket, to: Socket, onEnd: () -> Unit = {}) = thread(isDaemon = true) {
-        runCatching {
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = from.getInputStream().read(buffer)
-                if (count < 0) break
-                if (!connection.dead) to.getOutputStream().write(buffer, 0, count)
+    private fun pump(connection: Connection, from: Socket, to: Socket, onEnd: () -> Unit = {}) =
+        thread(isDaemon = true) {
+            runCatching {
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = from.getInputStream().read(buffer)
+                    if (count < 0) break
+                    if (!connection.dead) to.getOutputStream().write(buffer, 0, count)
+                }
             }
+            if (!connection.dead) runCatching { to.close() }
+            onEnd()
         }
-        if (!connection.dead) runCatching { to.close() }
-        onEnd()
-    }
 
     override fun close() {
         listener.close()
