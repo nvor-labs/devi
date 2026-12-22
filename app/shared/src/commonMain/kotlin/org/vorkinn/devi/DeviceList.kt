@@ -105,7 +105,7 @@ private fun NoDevices(environment: DeviceEnvironment, modifier: Modifier = Modif
         Text("No tablets here yet", style = MaterialTheme.typography.titleMedium)
         // An environment which the server doesn't follow, or can't reach, looks the same as one without tablets.
         Text(
-            "Tablets that report to $domain show up here once Devi's server follows it.",
+            "Tablets show up here once they report to $domain.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )

@@ -16,15 +16,15 @@ services:
       INSTALLATIONS_FILE: /data/installations.json
       # The Google service account which sends the notifications: its JSON key as one line of base64.
       FCM_SERVICE_ACCOUNT_BASE64: ${DEVI_FCM_SERVICE_ACCOUNT_BASE64:?the key of the Firebase service account in base64}
-      # The MQTT broker which each environment's countdown-server publishes the tablets' reports to. Dev's runs on this
-      # host and listens on its Tailscale address, without TLS as the tailnet is encrypted. An environment without a host
-      # is off, as production is until secrets-map.json has its variables: see README.md.
+      # The MQTT broker which each environment's countdown-server publishes the tablets' reports to, on its host's
+      # Tailscale address, without TLS as the tailnet is encrypted. Dev's host is this one. Without its host, an
+      # environment is off.
       COUNTDOWN_DEV_MQTT_HOST: nikolai-server.tail7c722e.ts.net
       COUNTDOWN_DEV_MQTT_PORT: "1883"
-      COUNTDOWN_DEV_MQTT_PASSWORD: ${DEVI_COUNTDOWN_DEV_MQTT_PASSWORD:?the password of devi on dev's MQTT broker}
-      COUNTDOWN_PROD_MQTT_HOST: ${DEVI_COUNTDOWN_PROD_MQTT_HOST:-}
+      COUNTDOWN_DEV_MQTT_PASSWORD: ${DEVI_COUNTDOWN_DEV_MQTT_PASSWORD:?the password of devi on dev's broker}
+      COUNTDOWN_PROD_MQTT_HOST: countdown-prod.tail7c722e.ts.net
       COUNTDOWN_PROD_MQTT_PORT: "1883"
-      COUNTDOWN_PROD_MQTT_PASSWORD: ${DEVI_COUNTDOWN_PROD_MQTT_PASSWORD:-}
+      COUNTDOWN_PROD_MQTT_PASSWORD: ${DEVI_COUNTDOWN_PROD_MQTT_PASSWORD:?the password of devi on production's broker}
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,

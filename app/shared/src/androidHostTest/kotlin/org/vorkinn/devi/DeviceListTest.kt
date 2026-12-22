@@ -49,12 +49,12 @@ class DeviceListTest {
         show(emptyList())
 
         compose.onNodeWithText("No tablets here yet").assertIsDisplayed()
-        compose.onNodeWithText("countdown.run", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tablets show up here once they report to countdown.run.").assertIsDisplayed()
 
         compose.onNodeWithText("Dev").performClick()
 
         compose.onNodeWithText("No tablets here yet").assertIsDisplayed()
-        compose.onNodeWithText("countdown.build", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tablets show up here once they report to countdown.build.").assertIsDisplayed()
     }
 
     @Test
