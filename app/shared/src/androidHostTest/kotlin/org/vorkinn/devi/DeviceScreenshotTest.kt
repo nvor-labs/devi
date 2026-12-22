@@ -2,6 +2,7 @@ package org.vorkinn.devi
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,8 +20,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import java.io.ByteArrayOutputStream
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +43,7 @@ class DeviceScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
     @get:Rule val britishTime = BritishTime()
+    @get:Rule val gallery = TestGallery()
 
     private val asked = mutableListOf<String>()
     private var answer = CompletableDeferred<ScreenshotResult>()
@@ -142,6 +146,65 @@ class DeviceScreenshotTest {
         device = tablet(name = "Hall", id = "0f1e2d3c4b5a")
         picture().assertDoesNotExist()
         compose.onNodeWithContentDescription("Screenshot of Hall").assertDoesNotExist()
+    }
+
+    private fun openPicture() {
+        show()
+        take(ScreenshotResult.Taken(png()))
+        picture().performClick()
+    }
+
+    private fun save(until: String) {
+        compose.onNodeWithText("Save").performClick()
+        // The picture is written on another thread.
+        compose.waitUntil { compose.onAllNodesWithText(until).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `saves the picture to the phone's gallery as the tablet took it`() {
+        val png = png()
+        show()
+        compose.mainClock.advanceTimeBy(5.seconds.inWholeMilliseconds)
+        take(ScreenshotResult.Taken(png))
+        picture().performClick()
+
+        save(until = "Saved")
+
+        val saved = gallery.pictures.single()
+        assertContentEquals(png, saved.file.readBytes())
+        assertEquals("Kitchen 2026-01-02 15.04.05.png", saved.values.getAsString(MediaStore.Images.Media.DISPLAY_NAME))
+        assertEquals("image/png", saved.values.getAsString(MediaStore.Images.Media.MIME_TYPE))
+        assertEquals("Pictures/Devi", saved.values.getAsString(MediaStore.Images.Media.RELATIVE_PATH))
+    }
+
+    @Test
+    fun `saves a picture only once, and the next one too`() {
+        openPicture()
+        save(until = "Saved")
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        picture().performClick()
+        compose.onNodeWithText("Saved").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        take(ScreenshotResult.Taken(png()))
+        picture().performClick()
+        save(until = "Saved")
+        assertEquals(2, gallery.pictures.size)
+    }
+
+    @Test
+    fun `says so when the picture can't be saved, leaves nothing behind and can try again`() {
+        openPicture()
+        gallery.full = true
+
+        save(until = "Couldn't save the picture")
+        assertEquals(0, gallery.size)
+
+        gallery.full = false
+        save(until = "Saved")
+        compose.onNodeWithText("Couldn't save the picture").assertDoesNotExist()
+        assertEquals(1, gallery.pictures.size)
     }
 
     private fun png(): ByteArray {

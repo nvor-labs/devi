@@ -130,7 +130,8 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   `COUNTDOWN_DEV_SSH_HOST`, `COUNTDOWN_DEV_SSH_HOST_KEY` and `RESTART_SSH_PRIVATE_KEY_BASE64`.
 - **Screenshots of tablets:** the button on a tablet's page has the server sign in to its Pi over
   [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `admin`, and run the `kiosk-screenshot` which every
-  tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. There is no key, as Tailscale lets
+  tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. The app only does when someone
+  saves it to the phone's gallery, which takes Android 10. There is no key, as Tailscale lets
   the server in for running on nikolai-server. Everyone who can sign in to the app can take one, and it can show what
   someone plays, their stops or a sign-in code, so tell whoever has the tablet. The server finds the right Pi by asking
   all those with `tag:kiosk` which are online. This has to be set up by hand, in this order:
@@ -145,11 +146,10 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
      "ssh": [{ "action": "accept", "src": ["<account or tag>"], "dst": ["tag:kiosk"], "users": ["admin"] }]
      ```
 
-  2. Run `sudo tailscale set --ssh` on each tablet, and again after a factory reset or a new flash. It cuts off SSH
-     connections which are open over the tailnet. From then on Tailscale answers SSH there by the rules above, whatever
-     keys the tablet has. SSH over the local network stays as it is. A tablet which was logged out of the tailnet may not
-     join again by itself after this, as `tailscale up` can refuse to run without `--ssh`: then run
-     `sudo tailscale up --ssh` on it.
+  2. Turn Tailscale SSH on with `sudo tailscale set --ssh`, once on each tablet which joined the tailnet before the-max-mix
+     did so by itself. A tablet which joins now has it on. The command cuts off SSH connections which are open over the
+     tailnet. From then on Tailscale answers SSH there by the rules above, whatever keys the tablet has. SSH over the
+     local network stays as it is.
 
   The rules can't limit a login to one command, so whatever runs on nikolai-server can then do everything as root on the
   tablets, as can every other device the source covers.
