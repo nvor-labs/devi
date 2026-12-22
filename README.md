@@ -155,7 +155,7 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   Devi's own among them, are shipped without a `service`, so their button opens an empty result. The server has no part
   in it: the app builds the link.
 - **Screenshots of tablets:** the button on a tablet's page has the server sign in to its Pi over
-  [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `admin`, and run the `kiosk-screenshot` which every
+  [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `nikolai`, and run the `kiosk-screenshot` which every
   tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. The app only does when someone
   saves it to the phone's gallery, which takes Android 10. There is no key, as Tailscale lets
   the server in for running on nikolai-server. Everyone who can sign in to the app can take one, and it can show what
@@ -169,7 +169,7 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
      there to answer it:
 
      ```json
-     "ssh": [{ "action": "accept", "src": ["<account or tag>"], "dst": ["tag:kiosk"], "users": ["admin"] }]
+     "ssh": [{ "action": "accept", "src": ["<account or tag>"], "dst": ["tag:kiosk"], "users": ["nikolai"] }]
      ```
 
   2. Turn Tailscale SSH on with `sudo tailscale set --ssh`, once on each tablet which joined the tailnet before the-max-mix

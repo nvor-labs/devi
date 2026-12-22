@@ -50,8 +50,7 @@ class TabletsTest {
     private fun tabletsWith(hosts: suspend () -> List<Host>) =
         Tablets(hosts, takeScreenshot = { _, _ -> error("asked") }, startUpdate = { _, _ -> error("asked") })
 
-    private fun pi(name: String, lastSeen: Instant? = null) =
-        host(name, user = "admin", kind = HostKind.PI, lastSeen = lastSeen)
+    private fun pi(name: String, lastSeen: Instant? = null) = host(name, kind = HostKind.PI, lastSeen = lastSeen)
 
     private suspend fun askedFor(): Pair<ScreenshotResult, List<String>> {
         asked.clear()

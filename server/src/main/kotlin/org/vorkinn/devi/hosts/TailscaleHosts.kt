@@ -10,13 +10,11 @@ private const val PI_TAG = "tag:kiosk"
 /** What GitHub Actions' runners join with, for as long as a deploy takes. */
 private const val CI_TAG = "tag:ci"
 
-/** The only account the Pis let in. */
-private const val PI_USER = "admin"
+/** The account to sign in to on the Pis and the servers. */
+private const val USER = "nikolai"
 
-private const val SERVER_USER = "nikolai"
-
-/** The servers with another account than [SERVER_USER], by name. */
-private val OTHER_SERVER_USERS = mapOf("countdown-prod" to "ubuntu")
+/** The machines with another account than [USER], by name. */
+private val OTHER_USERS = mapOf("countdown-prod" to "ubuntu")
 
 private val devicesJson = Json { ignoreUnknownKeys = true }
 
@@ -53,7 +51,7 @@ private fun Device.toHost(): Host? {
     return Host(
         name = machine,
         address = name,
-        user = if (kind == HostKind.PI) PI_USER else OTHER_SERVER_USERS[machine] ?: SERVER_USER,
+        user = OTHER_USERS[machine] ?: USER,
         kind = kind,
         online = connectedToControl,
         lastSeen = lastSeen,

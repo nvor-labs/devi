@@ -121,7 +121,7 @@ class TabletSshTest {
 
     @Test
     fun `reports a connection lost on the way`() {
-        TestTablet.screenshotsAre("printf '\\211PNG'; pkill -f 'sshd.*admin'")
+        TestTablet.screenshotsAre("printf '\\211PNG'; pkill -f 'sshd.*nikolai'")
 
         assertEquals(TabletAnswer.Silent, screenshot())
     }
