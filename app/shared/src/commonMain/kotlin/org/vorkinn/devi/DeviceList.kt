@@ -109,7 +109,7 @@ private fun LazyListScope.containerCards(hosts: Map<String, List<Container>>, no
 }
 
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier.semantics { heading() },
@@ -145,7 +145,7 @@ private fun NoDevices(environment: DeviceEnvironment, modifier: Modifier = Modif
 }
 
 @Composable
-private fun EmptyNote(title: String, explanation: String, modifier: Modifier = Modifier) {
+internal fun EmptyNote(title: String, explanation: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(

@@ -97,6 +97,12 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Containers:** on each of those hosts Telegraf publishes every container's state to the same broker each minute, and
   the server follows them over the same connection. A message lapses after five minutes, which is how a removed
   container leaves the list. The broker doesn't tell of that, so the server keeps the time itself while it's connected.
+- **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, and the phone has to be on the
+  tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
+  OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
+  and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.
+  To list them when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

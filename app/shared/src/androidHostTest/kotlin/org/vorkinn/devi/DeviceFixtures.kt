@@ -19,6 +19,8 @@ import org.vorkinn.devi.devices.DeviceScreen
 import org.vorkinn.devi.devices.DeviceStatus
 import org.vorkinn.devi.devices.DeviceTailscale
 import org.vorkinn.devi.devices.DeviceVitals
+import org.vorkinn.devi.hosts.Host
+import org.vorkinn.devi.hosts.HostKind
 
 /** When the tests start, by [testClock]. */
 val START = Instant.parse("2026-01-02T15:04:00Z")
@@ -77,6 +79,15 @@ fun container(
     finishedAt: Instant? = null,
     age: Duration = 1.minutes,
 ) = Container(host, name, environment, project, status, exitCode, health, START - 2.hours, finishedAt, START - age)
+
+/** A server on the tailnet, which is online unless it has a [lastSeen]. */
+fun host(
+    name: String = "nikolai-server",
+    user: String = "nikolai",
+    kind: HostKind = HostKind.SERVER,
+    online: Boolean = true,
+    lastSeen: Instant? = null,
+) = Host(name, "$name.tail1234.ts.net", user, kind, online, lastSeen)
 
 /** Shows times as they are in Britain in winter, wherever the tests run. */
 class BritishTime : ExternalResource() {

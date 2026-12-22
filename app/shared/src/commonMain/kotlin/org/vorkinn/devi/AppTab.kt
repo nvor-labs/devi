@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import devi.app.shared.generated.resources.Res
 import devi.app.shared.generated.resources.ic_tab_devices
+import devi.app.shared.generated.resources.ic_tab_hosts
 import devi.app.shared.generated.resources.ic_tab_pull_requests
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -19,6 +20,7 @@ import org.jetbrains.compose.resources.painterResource
 internal enum class AppTab(val label: String, val icon: DrawableResource) {
     PULL_REQUESTS("Pull requests", Res.drawable.ic_tab_pull_requests),
     DEVICES("Devices", Res.drawable.ic_tab_devices),
+    HOSTS("Hosts", Res.drawable.ic_tab_hosts),
 }
 
 /** Shows [content], which is what [selected] has, above the bar which switches between the tabs. */

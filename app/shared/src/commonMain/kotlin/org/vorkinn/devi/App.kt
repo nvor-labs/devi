@@ -32,6 +32,7 @@ fun App(client: DeviClient) {
     var tab by rememberSaveable { mutableStateOf(AppTab.PULL_REQUESTS) }
     val devices by rememberFollowed(client, follow = tab == AppTab.DEVICES) { devices() }
     val containers by rememberFollowed(client, follow = tab == AppTab.DEVICES) { containers() }
+    val hosts by rememberFollowed(client, follow = tab == AppTab.HOSTS) { hosts() }
     var openDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
     var environment by rememberSaveable { mutableStateOf(DeviceEnvironment.PRODUCTION) }
     // Keeps each list's scroll position while something else shows.
@@ -80,6 +81,7 @@ fun App(client: DeviClient) {
                                 onEnvironmentChange = { environment = it },
                                 onOpen = { openDeviceId = it },
                             )
+                        AppTab.HOSTS -> HostList(hosts)
                     }
                 }
             }

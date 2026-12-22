@@ -25,6 +25,8 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
+import org.vorkinn.devi.hosts.Host
+import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
 
 private val FIRST_RETRY_DELAY = 1.seconds
@@ -54,6 +56,9 @@ class DeviClient(
 
     /** The containers on every environment's host, for as long as this is collected. */
     fun containers(): Flow<List<Container>> = following { withService<ContainerService>().containers() }
+
+    /** The Pis and servers on the tailnet, for as long as this is collected. */
+    fun hosts(): Flow<List<Host>> = following { withService<HostService>().hosts() }
 
     /**
      * What [subscribe] returns, over a connection of its own. A connection which fails or ends is replaced by a new
