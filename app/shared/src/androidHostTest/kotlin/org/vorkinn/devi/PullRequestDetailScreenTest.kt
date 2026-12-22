@@ -6,16 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,9 +43,26 @@ class PullRequestDetailScreenTest {
 
     private val webhooks = pullRequest(7, "Add webhooks").copy(author = "nvorkinn")
 
+    private val opened = mutableListOf<String>()
+    private val browser =
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+
     private fun show(pr: PullRequest? = webhooks, detail: PullRequestDetail? = detailOf(webhooks)) {
-        compose.setContent { PullRequestDetailScreen(pr, detail, failed = false, onBack = {}) }
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides browser) {
+                PullRequestDetailScreen(pr, detail, failed = false, onBack = {})
+            }
+        }
     }
+
+    private fun showDescription(body: String) = show(detail = detailOf(webhooks, body = body))
+
+    /** The description is parsed in the background, so it isn't there at once. */
+    private fun waitFor(text: String) = compose.waitUntilAtLeastOneExists(hasText(text), 5_000)
 
     @Test
     fun `shows which pull request it is, who wrote it, its branches and its size`() {
@@ -124,19 +150,8 @@ class PullRequestDetailScreenTest {
 
     @Test
     fun `tapping a check opens its page`() {
-        val opened = mutableListOf<String>()
-        val browser =
-            object : UriHandler {
-                override fun openUri(uri: String) {
-                    opened += uri
-                }
-            }
         val check = PullRequestCheck("server", PullRequestCheckStatus.FAILURE, "https://ci.example.com/1")
-        compose.setContent {
-            CompositionLocalProvider(LocalUriHandler provides browser) {
-                PullRequestDetailScreen(webhooks, detailOf(webhooks, check), failed = false, onBack = {})
-            }
-        }
+        show(detail = detailOf(webhooks, check))
 
         compose.onNodeWithText("server").performScrollTo().performClick()
 
@@ -151,10 +166,107 @@ class PullRequestDetailScreenTest {
     }
 
     @Test
-    fun `shows the description as it was written`() {
-        show(detail = detailOf(webhooks, body = "## Why\n\n**Because**"))
+    fun `formats the description`() {
+        showDescription("## Why\n\n**Because**")
 
-        compose.onNodeWithText("## Why\n\n**Because**").performScrollTo().assertIsDisplayed()
+        waitFor("Because")
+        compose.onNodeWithText("Because").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Why") and isHeading()).assertExists()
+    }
+
+    @Test
+    fun `tapping a link in the description opens it`() {
+        showDescription("See [the docs](https://example.com/docs)")
+
+        waitFor("See the docs")
+        compose.onNodeWithText("See the docs").performScrollTo().performFirstLinkClick()
+
+        assertEquals(listOf("https://example.com/docs"), opened)
+    }
+
+    @Test
+    fun `shows which items of a checklist are done`() {
+        showDescription("- [x] Secret\n- [x] Policy\n- [ ] Deploy")
+
+        waitFor("Deploy")
+        compose.onAllNodes(hasStateDescription("Checked")).assertCountEquals(2)
+        compose.onAllNodes(hasStateDescription("Unchecked")).assertCountEquals(1)
+    }
+
+    @Test
+    fun `keeps the description's line breaks, as GitHub does`() {
+        showDescription("**First**\nSecond")
+
+        waitFor("First\nSecond")
+    }
+
+    @Test
+    fun `shows an image in the description as a link to it`() {
+        showDescription("Before ![the new tab](https://example.com/tab.png)")
+
+        waitFor("Before the new tab")
+        compose.onNodeWithText("Before the new tab").performScrollTo().performFirstLinkClick()
+
+        assertEquals(listOf("https://example.com/tab.png"), opened)
+    }
+
+    @Test
+    fun `an image which is a link goes where the link does`() {
+        showDescription("[![build](https://example.com/badge.svg)](https://ci.example.com)")
+
+        waitFor("build")
+        compose.onNodeWithText("build").performScrollTo().performFirstLinkClick()
+
+        assertEquals(listOf("https://ci.example.com"), opened)
+    }
+
+    @Test
+    fun `shows the text of HTML in the description, without tags and comments`() {
+        showDescription(
+            """
+            <!-- For
+            the author -->
+            <details>
+            <summary>gradle/gradle (gradle)</summary>
+
+            **Notes**
+
+            </details>
+            """
+                .trimIndent()
+        )
+
+        waitFor("Notes")
+        compose.onNodeWithText("gradle/gradle (gradle)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("the author", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("<", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows all of a long table cell`() {
+        val long = "Restarts the container and waits for the host to report its new start time"
+        showDescription("| Button | What it does |\n|---|---|\n| Restart | $long |")
+
+        waitFor("Restart ")
+        val cell = compose.onNodeWithText(long, substring = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        cell.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout -> getLayout(layouts) }
+
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test
+    fun `shows the new description when it changes`() {
+        var body by mutableStateOf("**First**")
+        compose.setContent {
+            PullRequestDetailScreen(webhooks, detailOf(webhooks, body = body), failed = false, onBack = {})
+        }
+        waitFor("First")
+
+        body = "**Second**"
+
+        waitFor("Second")
+        compose.onNodeWithText("First").assertDoesNotExist()
     }
 
     @Test
