@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin Multiplatform, Compose Multiplatform Material 3 (`1.13.0`), Android `androidx.activity` edge-to-edge, Robolectric Compose UI tests. **No new dependencies.**
 
-**Mockup:** [2026-12-22-app-ui-redesign-mockup.html](./2026-12-22-app-ui-redesign-mockup.html) (self-contained interactive HTML reference for Dark & Light modes across all tabs and detail screens)
+**Mockup:** a self-contained interactive HTML reference for Dark & Light modes across all tabs and detail screens, which is not kept in this repository.
 
 ---
 
