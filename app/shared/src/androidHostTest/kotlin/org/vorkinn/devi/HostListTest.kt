@@ -108,6 +108,93 @@ class HostListTest {
     }
 
     @Test
+    fun `has Tailscale connect before opening the SSH app`() {
+        val phone = TailscalePhone()
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+
+        compose.onNodeWithText("Connecting to the tailnet…").assertIsDisplayed()
+        assertEquals(listOf("com.tailscale.ipn"), phone.askedToConnect())
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+
+        phone.connect(vpn = true, address = "100.101.102.103")
+        compose.mainClock.advanceTimeBy(1_000)
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("ssh://nikolai@nikolai-server.tail1234.ts.net", intent.dataString)
+        compose.onNodeWithText("Connecting to the tailnet…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `leaves Tailscale alone when the phone is on the tailnet`() {
+        val phone = TailscalePhone()
+        phone.connect(vpn = true, address = "100.101.102.103")
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+
+        assertEquals(emptyList(), phone.askedToConnect())
+        compose.onNodeWithText("Connecting to the tailnet…").assertDoesNotExist()
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("ssh://nikolai@nikolai-server.tail1234.ts.net", intent.dataString)
+    }
+
+    @Test
+    fun `has Tailscale connect when another VPN is on`() {
+        val phone = TailscalePhone()
+        phone.connect(vpn = true, address = "10.8.0.2")
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+
+        compose.onNodeWithText("Connecting to the tailnet…").assertIsDisplayed()
+        assertEquals(listOf("com.tailscale.ipn"), phone.askedToConnect())
+    }
+
+    @Test
+    fun `has Tailscale connect when the mobile network gives out addresses like Tailscale's`() {
+        val phone = TailscalePhone()
+        phone.connect(vpn = false, address = "100.101.102.103")
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+
+        compose.onNodeWithText("Connecting to the tailnet…").assertIsDisplayed()
+        assertEquals(listOf("com.tailscale.ipn"), phone.askedToConnect())
+    }
+
+    @Test
+    fun `opens the SSH app anyway if Tailscale takes too long`() {
+        TailscalePhone()
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+        compose.mainClock.advanceTimeBy(8_000)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+        compose.mainClock.advanceTimeBy(3_000)
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("ssh://nikolai@nikolai-server.tail1234.ts.net", intent.dataString)
+    }
+
+    @Test
+    fun `opens only the last host tapped while Tailscale connects`() {
+        val phone = TailscalePhone()
+        show(listOf(server, pi))
+
+        card("nikolai-server").performClick()
+        card("the-max-mix-2").performClick()
+        compose.onNodeWithText("Connecting to the tailnet…").assertIsDisplayed()
+        phone.connect(vpn = true, address = "100.101.102.103")
+        compose.mainClock.advanceTimeBy(1_000)
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+    }
+
+    @Test
     fun `says that there are no hosts`() {
         show(emptyList())
 
