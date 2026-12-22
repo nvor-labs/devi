@@ -7,7 +7,7 @@ Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Com
 - `:core`: models and RPC contracts shared by the server and the app.
 - `:app:shared`: the Compose UI and the client logic.
 - `:app:androidApp`: the Android entry point, sign-in with AppAuth and the manifest.
-- `app/iosApp`: the Xcode entry point. CI skips iOS on pull requests for now.
+- `app/iosApp`: the Xcode entry point. CI only builds iOS on manual runs for now.
 - `:server`: Ktor, the Apollo GitHub client and the container image (Jib).
 
 ## Commands
