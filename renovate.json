@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Base config (one grouped chore(deps) PR across all managers including majors, semantic commits, Europe/London timezone) comes from the shared preset in nvorkinn/.github. This file adds GitHub Action digest pinning and a weekly schedule to limit macOS CI runs. The Android Gradle plugin is held on 9.4.x, the newest version IntelliJ's Android support can sync.",
   "extends": [
-    "github>nvorkinn/.github#v1.13.0",
+    "github>nvorkinn/.github#v1.14.0",
     "helpers:pinGitHubActionDigests"
   ],
   "schedule": [
