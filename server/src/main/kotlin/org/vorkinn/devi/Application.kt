@@ -36,8 +36,10 @@ fun main() {
 fun Application.module(
     gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(System.getenv())),
     refreshInterval: Duration = 15.minutes,
+    oidcIssuer: String = requireNotNull(System.getenv("OIDC_ISSUER")) { "OIDC_ISSUER isn't set" },
+    oidcClientId: String = requireNotNull(System.getenv("OIDC_CLIENT_ID")) { "OIDC_CLIENT_ID isn't set" },
 ) {
-    configureAuth()
+    configureAuth(oidcIssuer, oidcClientId)
     val prs = MutableStateFlow<List<PullRequest>>(emptyList())
 
     install(Krpc)
@@ -52,7 +54,7 @@ fun Application.module(
         }
     }
     routing {
-        authenticate {
+        authenticate("pocket-id") {
             rpc("/rpc") {
                 rpcConfig {
                     serialization { json() }
@@ -63,9 +65,7 @@ fun Application.module(
     }
 }
 
-fun Application.configureAuth() {
-    val issuer = System.getenv("OIDC_ISSUER")
-    val clientId = System.getenv("OIDC_CLIENT_ID")
+fun Application.configureAuth(issuer: String, clientId: String) {
     val jwks = JwkProviderBuilder(URI("$issuer/.well-known/jwks.json").toURL())
         .cached(10, 24, TimeUnit.HOURS)
         .build()
