@@ -52,6 +52,8 @@ android {
     lint {
         // Lints :app:shared and :core along with the app.
         checkDependencies = true
+        // detekt covers the tests.
+        ignoreTestSources = true
         sarifReport = true
         abortOnError = true
         warningsAsErrors = false

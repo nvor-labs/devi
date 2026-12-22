@@ -13,12 +13,6 @@ kotlin {
     jvm()
     android {
         namespace = "org.vorkinn.devi.core"
-        androidResources {
-            enable = true
-        }
-        withHostTest {
-            isIncludeAndroidResources = true
-        }
     }
     sourceSets {
         commonMain.dependencies {

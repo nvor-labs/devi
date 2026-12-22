@@ -26,12 +26,10 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
-        withDeviceTestBuilder {
-            sourceSetTreeName = "test"
+        lint {
+            // detekt covers the tests.
+            ignoreTestSources = true
         }
-            .configure {
-                instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-            }
     }
     sourceSets {
         androidMain.dependencies {
@@ -72,12 +70,15 @@ kotlin {
             implementation(libs.kotlinx.rpc.krpc.ktor.server)
             implementation(libs.kotlinx.coroutines.test)
         }
-        getByName("androidDeviceTest").dependencies {
-            implementation(libs.androidx.testRunner)
-        }
     }
 }
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+}
+
+tasks.withType<Test>().configureEach {
+    // Only here, as :app:androidApp has too few tests to make up for starting a second JVM.
+    maxParallelForks = 2
+    maxHeapSize = "1536m"
 }
