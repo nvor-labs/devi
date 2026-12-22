@@ -1,16 +1,11 @@
 package org.vorkinn.devi.devices
 
-import io.lettuce.core.KillArgs
-import io.lettuce.core.RedisURI
-import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -30,12 +26,12 @@ class DeviceStatusStoreTest {
 
     private val devices = MutableStateFlow<List<Device>>(emptyList())
 
-    @BeforeTest fun reset() = TestRedis.reset()
+    @BeforeTest fun reset() = TestMosquitto.reset()
 
     @Test
-    fun `reads every tablet at the start`() {
-        TestRedis.write(KITCHEN, deviceJson())
-        TestRedis.write(HALL, OLD_DEVICE_JSON)
+    fun `has every tablet the broker knows once connected`() {
+        TestMosquitto.write(KITCHEN, deviceJson())
+        TestMosquitto.write(HALL, OLD_DEVICE_JSON)
 
         withStore {
             awaitIds(KITCHEN, HALL)
@@ -46,81 +42,102 @@ class DeviceStatusStoreTest {
 
     @Test
     fun `follows a tablet as it changes`() {
-        TestRedis.write(KITCHEN, deviceJson())
+        TestMosquitto.write(KITCHEN, deviceJson())
 
         withStore {
             awaitIds(KITCHEN)
 
-            TestRedis.write(KITCHEN, deviceJson(name = "Kitchen wall"))
+            TestMosquitto.write(KITCHEN, deviceJson(name = "Kitchen wall"))
             awaitDevices { it.single().name == "Kitchen wall" }
 
-            TestRedis.write(HALL, deviceJson(name = "Hall"))
+            TestMosquitto.write(HALL, deviceJson(name = "Hall"))
             awaitIds(KITCHEN, HALL)
         }
     }
 
     @Test
-    fun `drops a tablet which has been removed`() {
-        TestRedis.write(KITCHEN, deviceJson())
-        TestRedis.write(HALL, deviceJson(name = "Hall"))
+    fun `drops a tablet which is removed`() {
+        TestMosquitto.write(KITCHEN, deviceJson())
+        TestMosquitto.write(HALL, deviceJson(name = "Hall"))
 
         withStore {
             awaitIds(KITCHEN, HALL)
 
-            TestRedis.remove(KITCHEN)
+            TestMosquitto.remove(KITCHEN)
 
             awaitIds(HALL)
         }
     }
 
     @Test
-    fun `reads everything again after losing the connection`() {
-        TestRedis.write(KITCHEN, deviceJson())
-        TestRedis.write(HALL, deviceJson(name = "Hall"))
+    fun `a removal of a tablet it never had changes nothing`() {
+        TestMosquitto.write(KITCHEN, deviceJson())
 
         withStore {
-            awaitIds(KITCHEN, HALL)
+            awaitIds(KITCHEN)
 
-            // Nothing tells of these changes, as when they are made while the connection is down.
-            TestRedis.admin.hdel("v1:device-status", HALL)
-            TestRedis.write(KITCHEN, deviceJson(name = "Kitchen wall"), publish = false)
-            killConnections()
+            TestMosquitto.remove("000000000000")
+            TestMosquitto.write(HALL, deviceJson(name = "Hall"))
 
-            awaitDevices { it.map { device -> device.name } == listOf("Kitchen wall") }
-
-            // The new connection is told of changes too.
-            TestRedis.write(HALL, deviceJson(name = "Hall"))
             awaitIds(KITCHEN, HALL)
         }
     }
 
     @Test
-    fun `keeps what it knew while there is no connection`() {
-        TestRedis.write(KITCHEN, deviceJson())
+    fun `after losing the connection it keeps every tablet until it knows which were removed meanwhile`() {
+        TestMosquitto.write(KITCHEN, deviceJson())
+        TestMosquitto.write(HALL, deviceJson(name = "Hall"))
+
+        TcpProxy(TestMosquitto.port).use { proxy ->
+            withStore(TestMosquitto.broker(proxy.port)) {
+                awaitIds(KITCHEN, HALL)
+
+                proxy.refusing = true
+                proxy.cut()
+                TestMosquitto.remove(HALL)
+                TestMosquitto.write(KITCHEN, deviceJson(name = "Kitchen wall"))
+                delay(300.milliseconds)
+                assertEquals(setOf("Kitchen", "Hall"), devices.value.map { it.name }.toSet())
+
+                proxy.refusing = false
+                awaitDevices { list -> list.any { it.name == "Kitchen wall" } }
+                assertEquals(setOf(KITCHEN, HALL), devices.value.map { it.id }.toSet())
+
+                awaitIds(KITCHEN)
+
+                // It is still told of changes after that.
+                TestMosquitto.write(HALL, deviceJson(name = "Hall"))
+                awaitIds(KITCHEN, HALL)
+            }
+        }
+    }
+
+    @Test
+    fun `drops only its own environment's tablets when the broker doesn't have them`() {
+        val production = device(HALL, DeviceEnvironment.PRODUCTION)
+        devices.value = listOf(production, device(HALL))
+        TestMosquitto.write(KITCHEN, deviceJson())
 
         withStore {
-            awaitIds(KITCHEN)
+            awaitDevices { it == listOf(production, device()) }
 
-            TestRedis.acl("SETUSER", "devi", "off")
-            killConnections()
-            delay(500.milliseconds)
-            assertEquals(listOf(device()), devices.value)
+            TestMosquitto.remove(KITCHEN)
 
-            TestRedis.write(HALL, deviceJson(name = "Hall"), publish = false)
-            TestRedis.acl("SETUSER", "devi", "on")
-            awaitIds(KITCHEN, HALL)
+            awaitDevices { it == listOf(production) }
         }
     }
 
     @Test
     fun `replaces a connection which has silently died`() {
-        DeafeningProxy(TestRedis.port).use { proxy ->
-            withStore(TestRedis.uri(proxy.port).apply { timeout = java.time.Duration.ofMillis(500) }) {
-                TestRedis.write(KITCHEN, deviceJson())
+        TestMosquitto.write(KITCHEN, deviceJson())
+
+        TcpProxy(TestMosquitto.port).use { proxy ->
+            val broker = DeviceBroker("127.0.0.1", proxy.port, "test-password", keepAlive = 1.seconds)
+            withStore(broker) {
                 awaitIds(KITCHEN)
 
-                TestRedis.write(HALL, deviceJson(name = "Hall"), publish = false)
                 proxy.deafen()
+                TestMosquitto.write(HALL, deviceJson(name = "Hall"))
 
                 awaitIds(KITCHEN, HALL)
             }
@@ -128,73 +145,94 @@ class DeviceStatusStoreTest {
     }
 
     @Test
-    fun `waits longer after each failed attempt, up to a limit`() = runTest {
-        val attempts = Channel<Long>(Channel.UNLIMITED)
-        ServerSocket(0).use { server ->
-            thread(isDaemon = true) {
-                untilClosed { while (true) server.accept().use { attempts.trySend(currentTime) } }
-            }
-            val uri = redisUri("redis://127.0.0.1:${server.localPort}", "test-password")
-            val running = launch {
-                DeviceStatusStore(DeviceEnvironment.DEV, uri, devices, maxRetryDelay = 5.seconds).run()
-            }
-
-            val times = List(6) { attempts.receive().milliseconds }
-            running.cancelAndJoin()
-
-            assertEquals(listOf(1, 2, 4, 5, 5).map { it.seconds }, times.zipWithNext { a, b -> b - a })
-        }
-    }
-
-    @Test
-    fun `an entry it can't read doesn't lose the others`() {
-        TestRedis.write(HALL, """{"version": 1""")
-        TestRedis.write("000000000000", """{"received_at": "yesterday", "name": null, "version": "1"}""")
-        TestRedis.write(KITCHEN, deviceJson())
+    fun `ignores a message older than what it has`() {
+        TestMosquitto.write(KITCHEN, deviceJson(name = "New", receivedAt = "2026-01-02T03:04:05.250000Z"))
 
         withStore {
             awaitIds(KITCHEN)
 
-            TestRedis.write(KITCHEN, "not JSON")
-            TestRedis.write(HALL, deviceJson(name = "Hall"))
+            TestMosquitto.write(KITCHEN, deviceJson(name = "Old", receivedAt = "2026-01-02T03:04:05.000000Z"))
+            TestMosquitto.write(HALL, deviceJson(name = "Hall"))
+            awaitIds(KITCHEN, HALL)
 
-            // It still has what the tablet last said that made sense.
+            assertEquals("New", devices.value.single { it.id == KITCHEN }.name)
+        }
+    }
+
+    @Test
+    fun `a message it can't read doesn't lose the others, nor what it had`() {
+        TestMosquitto.write(HALL, """{"version": 1""")
+        TestMosquitto.write("000000000000", """{"received_at": "yesterday", "name": null, "version": "1"}""")
+        TestMosquitto.write(KITCHEN, deviceJson())
+
+        withStore {
+            awaitIds(KITCHEN)
+
+            TestMosquitto.write(KITCHEN, "not JSON")
+            TestMosquitto.write(HALL, deviceJson(name = "Hall"))
+
             awaitIds(KITCHEN, HALL)
             assertEquals(device(), devices.value.single { it.id == KITCHEN })
         }
     }
 
     @Test
-    fun `leaves the other environment's tablets alone`() {
-        val production = device(environment = DeviceEnvironment.PRODUCTION)
-        devices.value = listOf(production)
-        TestRedis.write(KITCHEN, deviceJson())
+    fun `waits longer each time the broker doesn't take the password`() = runTest {
+        val attempts = Channel<Long>(Channel.UNLIMITED)
+        TcpProxy(TestMosquitto.port, onAccept = { attempts.trySend(currentTime) }).use { proxy ->
+            assertGrowingWaits(attempts, TestMosquitto.broker(proxy.port, password = "wrong"))
+        }
+        assertEquals(emptyList(), devices.value)
+    }
 
-        withStore {
-            awaitDevices { it == listOf(production, device()) }
+    @Test fun `waits longer each time the connection closes at once`() = runTest { assertGrowingWaits {} }
 
-            TestRedis.remove(KITCHEN)
-
-            awaitDevices { it == listOf(production) }
+    @Test
+    fun `waits longer each time the broker takes the connection but not the subscription`() = runTest {
+        assertGrowingWaits {
+            val input = it.getInputStream()
+            input.read()
+            input.readNBytes(input.read()) // The rest of CONNECT, which is short enough for its length to be one byte.
+            // CONNACK: success, with "x" as the client's ID.
+            it.getOutputStream().write(byteArrayOf(0x20, 7, 0, 0, 4, 0x12, 0, 1, 'x'.code.toByte()))
+            assertEquals(0x82, input.read(), "The next message is SUBSCRIBE")
         }
     }
 
     @Test
-    fun `never tries what its user isn't allowed to do`() {
-        TestRedis.write(KITCHEN, deviceJson())
-
-        withStore {
-            awaitIds(KITCHEN)
-            TestRedis.write(HALL, deviceJson(name = "Hall"))
-            awaitIds(KITCHEN, HALL)
-            delay(500.milliseconds) // A few pings.
-        }
-
-        assertEquals(emptyList(), TestRedis.admin.aclLog())
+    fun `waits longer each time there is no answer`() = runTest {
+        // Reads until the client gives up.
+        assertGrowingWaits { it.getInputStream().readAllBytes() }
     }
 
-    private fun killConnections() {
-        TestRedis.admin.clientKill(KillArgs.Builder.user("devi"))
+    /** Checks the waits between attempts at a broker which does [serve] with each connection and then closes it. */
+    private suspend fun TestScope.assertGrowingWaits(serve: (Socket) -> Unit) {
+        val attempts = Channel<Long>(Channel.UNLIMITED)
+        ServerSocket(0).use { server ->
+            thread(isDaemon = true) {
+                untilClosed {
+                    while (true) {
+                        server.accept().use {
+                            attempts.trySend(currentTime)
+                            untilClosed { serve(it) }
+                        }
+                    }
+                }
+            }
+            val broker = DeviceBroker("127.0.0.1", server.localPort, "test-password", timeout = 200.milliseconds)
+            assertGrowingWaits(attempts, broker)
+        }
+    }
+
+    /** @param attempts the test's time at each attempt to connect to [broker] */
+    private suspend fun TestScope.assertGrowingWaits(attempts: Channel<Long>, broker: DeviceBroker) {
+        val store = DeviceStatusStore(DeviceEnvironment.DEV, broker, devices, maxRetryDelay = 5.seconds)
+        val running = launch { store.run() }
+
+        val times = List(6) { attempts.receive().milliseconds }
+        running.cancelAndJoin()
+
+        assertEquals(listOf(1, 2, 4, 5, 5).map { it.seconds }, times.zipWithNext { a, b -> b - a })
     }
 
     private suspend fun awaitIds(vararg ids: String) = awaitDevices { list ->
@@ -206,17 +244,13 @@ class DeviceStatusStoreTest {
     }
 
     /** Runs [block] while a store fills [devices] with dev's tablets. */
-    private fun withStore(
-        uri: RedisURI = TestRedis.uri(),
-        pingInterval: Duration = 100.milliseconds,
-        block: suspend () -> Unit,
-    ) = runBlocking {
+    private fun withStore(broker: DeviceBroker = TestMosquitto.broker(), block: suspend () -> Unit) = runBlocking {
         val store =
             DeviceStatusStore(
                 DeviceEnvironment.DEV,
-                uri,
+                broker,
                 devices,
-                pingInterval = pingInterval,
+                settleTime = 1.seconds,
                 firstRetryDelay = 50.milliseconds,
                 maxRetryDelay = 200.milliseconds,
             )
@@ -227,57 +261,4 @@ class DeviceStatusStoreTest {
             running.cancelAndJoin()
         }
     }
-}
-
-/** Runs [block], which ends when the socket it uses is closed. */
-private fun untilClosed(block: () -> Unit) {
-    try {
-        block()
-    } catch (_: IOException) {
-        // It has been closed.
-    }
-}
-
-/** Forwards connections to [targetPort], and can stop passing anything on over the open ones without closing them. */
-private class DeafeningProxy(targetPort: Int) : AutoCloseable {
-    private class Connection {
-        @Volatile var deaf = false
-    }
-
-    private val listener = ServerSocket(0)
-    private val connections = CopyOnWriteArrayList<Connection>()
-
-    val port: Int
-        get() = listener.localPort
-
-    init {
-        thread(isDaemon = true) {
-            untilClosed {
-                while (true) {
-                    val client = listener.accept()
-                    val server = Socket("127.0.0.1", targetPort)
-                    val connection = Connection().also { connections += it }
-                    pump(connection, client, server)
-                    pump(connection, server, client)
-                }
-            }
-        }
-    }
-
-    fun deafen() = connections.forEach { it.deaf = true }
-
-    private fun pump(connection: Connection, from: Socket, to: Socket) =
-        thread(isDaemon = true) {
-            untilClosed {
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = from.getInputStream().read(buffer)
-                    if (count < 0) break
-                    if (!connection.deaf) to.getOutputStream().write(buffer, 0, count)
-                }
-            }
-            if (!connection.deaf) to.close()
-        }
-
-    override fun close() = listener.close()
 }

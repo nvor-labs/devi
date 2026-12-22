@@ -35,10 +35,10 @@ class DeviceReportTest {
     }
 
     @Test
-    fun `reads a time with an offset and microseconds, as Python writes it`() =
+    fun `reads a time with a fraction of a second, as countdown-server writes it`() =
         assertEquals(
-            Instant.parse("2026-01-02T03:04:05.123456Z"),
-            parse(deviceJson(receivedAt = "2026-01-02T03:04:05.123456+00:00")).receivedAt,
+            Instant.parse("2026-01-02T03:04:05.25Z"),
+            parse(deviceJson(receivedAt = "2026-01-02T03:04:05.250000Z")).receivedAt,
         )
 
     @Test

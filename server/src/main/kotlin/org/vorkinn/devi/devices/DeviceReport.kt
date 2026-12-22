@@ -13,7 +13,7 @@ private val reportJson = Json {
     namingStrategy = JsonNamingStrategy.SnakeCase
 }
 
-/** What countdown-server's Redis has of a tablet. These names are its keys in snake case, so don't rename them. */
+/** What countdown-server publishes of a tablet. These names are its keys in snake case, so don't rename them. */
 @Serializable
 private class Report(
     val receivedAt: Instant,
@@ -48,7 +48,7 @@ private class Vitals(
 )
 
 /**
- * The tablet [id], from what countdown-server's Redis has of it.
+ * The tablet [id], from what countdown-server publishes of it.
  *
  * @throws IllegalArgumentException if [json] isn't that
  */

@@ -102,11 +102,10 @@ private fun EnvironmentSwitch(
 private fun NoDevices(environment: DeviceEnvironment, modifier: Modifier = Modifier) {
     val domain = if (environment == DeviceEnvironment.PRODUCTION) "countdown.run" else "countdown.build"
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("No tablets in ${environment.inWords().lowercase()}", style = MaterialTheme.typography.titleMedium)
-        // The server can't be told apart from one with no tablets when it doesn't follow the environment, or can't.
+        Text("No tablets here yet", style = MaterialTheme.typography.titleMedium)
+        // An environment which the server doesn't follow, or can't reach, looks the same as one without tablets.
         Text(
-            "Tablets show up here once they report to $domain, at least every 15 minutes. " +
-                "Devi's server has to be set up to follow it.",
+            "Tablets that report to $domain show up here once Devi's server follows it.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )

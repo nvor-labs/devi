@@ -45,14 +45,16 @@ class DeviceListTest {
     }
 
     @Test
-    fun `says which environment has no tablets`() {
+    fun `says that an environment has no tablets yet, with the switch still there`() {
         show(emptyList())
 
-        compose.onNodeWithText("No tablets in production").assertIsDisplayed()
+        compose.onNodeWithText("No tablets here yet").assertIsDisplayed()
+        compose.onNodeWithText("countdown.run", substring = true).assertIsDisplayed()
 
         compose.onNodeWithText("Dev").performClick()
 
-        compose.onNodeWithText("No tablets in dev").assertIsDisplayed()
+        compose.onNodeWithText("No tablets here yet").assertIsDisplayed()
+        compose.onNodeWithText("countdown.build", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -60,7 +62,7 @@ class DeviceListTest {
         show(null)
 
         compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
-        compose.onNodeWithText("No tablets in production").assertDoesNotExist()
+        compose.onNodeWithText("No tablets here yet").assertDoesNotExist()
     }
 
     @Test
