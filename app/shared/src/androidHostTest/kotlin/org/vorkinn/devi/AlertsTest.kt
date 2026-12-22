@@ -60,7 +60,7 @@ class AlertsTest {
             notifications = counted,
             answer = { id, choice ->
                 answered.update { it + (id to choice) }
-                AnswerResult.TAKEN
+                if (id == "Gone") AnswerResult.GONE else AnswerResult.TAKEN
             },
         ) { url ->
             val client = DeviClient({ TOKEN }, url)
@@ -157,6 +157,13 @@ class AlertsTest {
         waitFor("Backup failed")
         compose.waitUntil(10_000) { answered.value == listOf("Deploy?" to "Approve") }
         assertNull(destination)
+    }
+
+    @Test
+    fun `a choice tapped on the phone for a question which is gone says that it wasn't sent`() = withApp {
+        destination = Destination.Answer("Gone", "Approve")
+
+        waitFor("\"Approve\" wasn't sent. It can no longer be answered")
     }
 
     @Test

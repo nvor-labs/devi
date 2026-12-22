@@ -64,6 +64,18 @@ class AnswersTest {
     }
 
     @Test
+    fun `an answer to one which has no card says so apart from the cards`() = runTest {
+        val answers = answers()
+        answers.give("1", "Approve")
+        assertNull(answers.failureApartFrom(emptySet()))
+        result.complete(AnswerResult.GONE)
+        runCurrent()
+
+        assertEquals("\"Approve\" wasn't sent. It can no longer be answered", answers.failureApartFrom(setOf("2")))
+        assertNull(answers.failureApartFrom(setOf("1", "2")))
+    }
+
+    @Test
     fun `an earlier answer stands without a word, as the list shows it`() = runTest {
         val answers = answers()
 

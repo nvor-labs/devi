@@ -93,8 +93,10 @@ services:
       - sh
       - -c
       - |
+        set -e
         cd /mosquitto/config
-        mosquitto_passwd -b -c passwords devi "$$DEVI_PASSWORD"
+        # Not as an argument, which everything on the host could read while it runs.
+        printf '%s\n%s\n' "$$DEVI_PASSWORD" "$$DEVI_PASSWORD" | mosquitto_passwd -c passwords devi
         printf 'topic read devi/notifications/+/response\n\nuser devi\ntopic write devi/notifications/+/response\n' > acl
         printf 'listener 1883\nallow_anonymous true\npassword_file /mosquitto/config/passwords\n' > devi.conf
         printf 'acl_file /mosquitto/config/acl\npersistence true\npersistence_location /mosquitto/data/\n' >> devi.conf

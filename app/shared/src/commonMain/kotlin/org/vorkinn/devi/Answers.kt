@@ -32,6 +32,12 @@ class Answers(
     /** What the user answered the notification with this ID, or null if they haven't here. */
     operator fun get(id: String): Answering? = given[id]
 
+    /** Why an answer wasn't taken, for one to a notification which isn't among [shown] and so has no card to say it. */
+    fun failureApartFrom(shown: Set<String>): String? =
+        given.entries
+            .firstOrNull { (id, answering) -> id !in shown && answering.failure != null }
+            ?.let { (_, answering) -> "\"${answering.choice}\" wasn't sent. ${answering.failure}" }
+
     /** Does nothing while an answer to the same one is on its way, or after the server took one. */
     fun give(id: String, choice: String) {
         if (given[id]?.failure == null && id in given) return

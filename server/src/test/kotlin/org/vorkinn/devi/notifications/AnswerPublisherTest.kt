@@ -125,6 +125,26 @@ class AnswerPublisherTest {
         }
 
     @Test
+    fun `after a lost connection the answers are published over a new one, in order`() {
+        val broker = TestAnswerBroker.broker()
+        CutProxy(broker.host, broker.port).use { proxy ->
+            publishing(AnswerBroker("127.0.0.1", proxy.port, broker.password, 2.seconds)) { publisher ->
+                val (second, third) = List(2) { UUID.randomUUID().toString() }
+                publisher.publish(answered())
+                assertNotNull(TestAnswerBroker.retained(topic))
+
+                proxy.cut()
+                publisher.publish(answered(second, "Deny"))
+                publisher.publish(answered(third))
+
+                assertNotNull(TestAnswerBroker.retained("devi/notifications/$second/response"))
+                assertNotNull(TestAnswerBroker.retained("devi/notifications/$third/response"))
+                assertTrue(proxy.connections >= 2, "Only ${proxy.connections} connection")
+            }
+        }
+    }
+
+    @Test
     fun `docker-compose starts the real broker as this one is`() {
         // Compose takes a dollar sign for a variable of its own unless there are two.
         val compose = Path.of("../docker-compose.yml").readText().lines().map { it.trim().replace("$$", "$") }

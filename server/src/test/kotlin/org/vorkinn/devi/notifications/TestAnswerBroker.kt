@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 import org.testcontainers.containers.GenericContainer
 
 private const val PORT = 1883
-private const val PASSWORD = "test-password"
+private const val PASSWORD = "test: pass'word"
 
 /**
  * The broker for the answers, in a container which every test shares, started with [START] as docker-compose.yml starts
@@ -21,8 +21,9 @@ object TestAnswerBroker {
     /** What docker-compose.yml has the broker run, which a test holds it to. */
     val START =
         """
+        set -e
         cd /mosquitto/config
-        mosquitto_passwd -b -c passwords devi "${'$'}DEVI_PASSWORD"
+        printf '%s\n%s\n' "${'$'}DEVI_PASSWORD" "${'$'}DEVI_PASSWORD" | mosquitto_passwd -c passwords devi
         printf 'topic read devi/notifications/+/response\n\nuser devi\ntopic write devi/notifications/+/response\n' > acl
         printf 'listener 1883\nallow_anonymous true\npassword_file /mosquitto/config/passwords\n' > devi.conf
         printf 'acl_file /mosquitto/config/acl\npersistence true\npersistence_location /mosquitto/data/\n' >> devi.conf

@@ -40,7 +40,11 @@ class AlertsScreenTest {
 
     private fun show(vararg alerts: SentNotification) = show(alerts.toList())
 
-    private fun show(alerts: List<SentNotification>?, answering: (String) -> Answering? = { null }) {
+    private fun show(
+        alerts: List<SentNotification>?,
+        notice: String? = null,
+        answering: (String) -> Answering? = { null },
+    ) {
         val clock = compose.mainClock.testClock()
         compose.setContent {
             AlertsScreen(
@@ -49,6 +53,7 @@ class AlertsScreenTest {
                 onBack = { backs++ },
                 clock = clock,
                 answering = answering,
+                notice = notice,
                 onAnswer = { alert, choice -> answers += alert.id to choice },
             )
         }
@@ -71,6 +76,14 @@ class AlertsScreenTest {
 
         compose.onNodeWithText("Deploy?").assert(hasText("You chose Approve"))
         compose.onNodeWithText("Deny").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an answer which wasn't taken for an alert that's gone shows above the others`() {
+        show(listOf(alert("Backup failed", link)), notice = "\"Approve\" wasn't sent. It can no longer be answered")
+
+        compose.onNodeWithText("\"Approve\" wasn't sent. It can no longer be answered").assertIsDisplayed()
+        compose.onNodeWithText("Backup failed").assertIsDisplayed()
     }
 
     @Test
