@@ -19,6 +19,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -27,6 +28,11 @@ import org.slf4j.LoggerFactory
 private const val SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
 private val REQUEST_TIMEOUT = 30.seconds
+
+/** FCM takes 4096 bytes and doesn't say how it counts them, so this leaves some room. */
+private const val MAX_DATA_BYTES = 4000
+
+private const val MAX_TITLE_LENGTH = 200
 
 /**
  * Sends notifications to every installation through Firebase Cloud Messaging, one after another, apart from whoever
@@ -40,12 +46,12 @@ class FcmSender(
     private val url: String = "https://fcm.googleapis.com",
 ) {
     private val log = LoggerFactory.getLogger(FcmSender::class.java)
-    private val queue = Channel<Notification>(Channel.UNLIMITED)
+    private val queue = Channel<SentNotification>(Channel.UNLIMITED)
     private val credentials =
         ServiceAccountCredentials.fromStream(Base64.getDecoder().decode(serviceAccount.trim()).inputStream())
             .createScoped(SCOPE) as ServiceAccountCredentials
 
-    fun send(notification: Notification) {
+    fun send(notification: SentNotification) {
         queue.trySend(notification)
     }
 
@@ -61,7 +67,7 @@ class FcmSender(
     }
 
     @Suppress("TooGenericExceptionCaught") // Nothing may end the loop which sends the rest.
-    private suspend fun send(client: HttpClient, id: String, notification: Notification) {
+    private suspend fun send(client: HttpClient, id: String, notification: SentNotification) {
         try {
             val token =
                 withContext(Dispatchers.IO) {
@@ -94,23 +100,56 @@ class FcmSender(
     }
 
     /** A data message, so that the app builds the notification itself. */
-    private fun message(id: String, notification: Notification) = buildJsonObject {
+    private fun message(id: String, notification: SentNotification) = buildJsonObject {
         putJsonObject("message") {
             put("fid", id)
             putJsonObject("android") { put("priority", "HIGH") }
-            putJsonObject("data") {
-                put("title", notification.title)
-                put("body", notification.body)
-                when (val subject = notification.subject) {
-                    is Subject.PullRequest -> put("url", subject.url)
-                    is Subject.Container -> {
-                        put("environment", subject.environment.name)
-                        put("host", subject.host)
-                        put("container", subject.name)
-                    }
-                }
-            }
+            put("data", data(notification))
         }
     }
         .toString()
+}
+
+/** Shortened if it's more than FCM takes. The app's own list has all of it. */
+private fun data(sent: SentNotification): JsonObject {
+    val title = sent.notification.title.shortened(MAX_TITLE_LENGTH)
+    val body = sent.notification.body
+    val whole = data(sent, title, body)
+    if (whole.fits()) return whole
+    // The longest which fits, found by halving what it can be.
+    var fits = 0
+    var tooLong = body.length
+    while (tooLong - fits > 1) {
+        val length = (fits + tooLong) / 2
+        if (data(sent, title, body.shortened(length)).fits()) fits = length else tooLong = length
+    }
+    return data(sent, title, body.shortened(fits))
+}
+
+private fun JsonObject.fits() = toString().toByteArray().size <= MAX_DATA_BYTES
+
+private fun data(sent: SentNotification, title: String, body: String) = buildJsonObject {
+    put("title", title)
+    put("body", body)
+    when (val subject = sent.notification.subject) {
+        is Subject.PullRequest -> put("url", subject.url)
+        is Subject.Container -> {
+            put("environment", subject.environment.name)
+            put("host", subject.host)
+            put("container", subject.name)
+        }
+        // No url, which versions of the app from before there were senders take for a pull request's.
+        is Subject.Sender -> {
+            put("id", sent.id)
+            put("sender", subject.name)
+            subject.link?.let { put("link", it) }
+        }
+    }
+}
+
+/** At most [length] characters and an ellipsis, without half a surrogate pair. */
+private fun String.shortened(length: Int): String {
+    if (this.length <= length) return this
+    val end = if (length > 0 && this[length - 1].isHighSurrogate()) length - 1 else length
+    return take(end) + "…"
 }

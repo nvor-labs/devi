@@ -1,5 +1,10 @@
 package org.vorkinn.devi.notifications
 
-class NotificationServiceImpl(private val installations: Installations) : NotificationService {
+import kotlinx.coroutines.flow.Flow
+
+class NotificationServiceImpl(private val installations: Installations, private val centre: NotificationCentre) :
+    NotificationService {
     override suspend fun register(installationId: String) = installations.register(installationId)
+
+    override fun notifications(): Flow<List<SentNotification>> = centre.notifications
 }

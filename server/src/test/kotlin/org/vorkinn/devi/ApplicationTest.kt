@@ -3,13 +3,19 @@ package org.vorkinn.devi
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
 import io.ktor.server.testing.testApplication
+import java.net.ServerSocket
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -22,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
@@ -60,7 +67,9 @@ import org.vorkinn.devi.hosts.TailscaleClient
 import org.vorkinn.devi.hosts.host
 import org.vorkinn.devi.hosts.tailscaleDeviceJson
 import org.vorkinn.devi.notifications.Installations
+import org.vorkinn.devi.notifications.Notification
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.Subject
 import org.vorkinn.devi.releases.FakeGitHub
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.SERVER_REPO
@@ -294,6 +303,89 @@ class ApplicationTest {
         withTimeout(10.seconds) { rpcClient.withService<NotificationService>().register("phone") }
 
         assertEquals(setOf("phone"), Installations(file).all())
+    }
+
+    /** Over real connections, as the test client has no ports. */
+    @Test
+    fun `what a sender posts reaches clients over RPC, and is only taken on a port of its own`() {
+        val identityProvider = TestIdentityProvider().also { opened += it }
+        val (mainPort, senderPort) = List(2) { ServerSocket(0) }.onEach { it.close() }.map { it.localPort }
+        val server =
+            embeddedServer(
+                    Netty,
+                    configure = {
+                        listOf(mainPort, senderPort).forEach {
+                            connector {
+                                host = "127.0.0.1"
+                                port = it
+                            }
+                        }
+                    },
+                ) {
+                    module(
+                        GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                        unreachableReleases(),
+                        oidcIssuer = identityProvider.issuer,
+                        oidcClientId = CLIENT_ID,
+                        notifyPort = senderPort,
+                        fcmServiceAccount = null,
+                    )
+                }
+                .start()
+        opened += AutoCloseable { server.stop(0, 0) }
+        val client = HttpClient(CIO) { installKrpc { serialization { json() } } }.also { opened += it }
+
+        runBlocking {
+            val statuses =
+                listOf(mainPort, senderPort).map { port ->
+                    val response =
+                        client.post("http://127.0.0.1:$port/notify/backup") {
+                            // What the connection came in on counts, not what it says.
+                            header("X-Forwarded-Port", "$senderPort")
+                            setBody("Disk full")
+                        }
+                    response.status
+                }
+            val rpcClient = client.rpc("ws://127.0.0.1:$mainPort/rpc") { bearerAuth(identityProvider.token()) }
+            val received =
+                withTimeout(10.seconds) { rpcClient.withService<NotificationService>().notifications().first() }
+
+            assertEquals(listOf(HttpStatusCode.NotFound, HttpStatusCode.OK), statuses)
+            assertEquals(
+                listOf(Notification("backup", "Disk full", Subject.Sender("backup", null))),
+                received.map { it.notification },
+            )
+        }
+    }
+
+    @Test
+    fun `a pull request's notification reaches clients over RPC, without a key for FCM`() = testApplication {
+        val gitHub = mockServer()
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1, mergeable = "CONFLICTING"))
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                unreachableReleases(),
+                refreshInterval = 50.milliseconds,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                fcmServiceAccount = null,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val received =
+            withTimeout(10.seconds) {
+                rpcClient.withService<NotificationService>().notifications().first { it.isNotEmpty() }
+            }
+
+        assertEquals(listOf("Merge conflict"), received.map { it.notification.title })
     }
 
     @Test

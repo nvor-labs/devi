@@ -36,6 +36,7 @@ import org.vorkinn.devi.github.PullRequestState
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.SentNotification
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
@@ -44,7 +45,7 @@ const val TOKEN = "test-token"
 
 /**
  * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices],
- * [containers], [hosts] and [projects] to requests carrying [token].
+ * [containers], [hosts], [notifications] and [projects] to requests carrying [token].
  */
 fun withServer(
     pullRequests: Flow<List<PullRequest>>,
@@ -59,6 +60,7 @@ fun withServer(
     devices: Flow<List<Device>> = flowOf(emptyList()),
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
+    notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
     projects: Flow<List<Project>> = flowOf(emptyList()),
     release: suspend (repo: String, tag: String, commit: String) -> StartResult = { _, _, _ -> StartResult.Started },
     promote: suspend (repo: String, tag: String) -> StartResult = { _, _ -> StartResult.Started },
@@ -120,6 +122,8 @@ fun withServer(
                         registerService<NotificationService> {
                             object : NotificationService {
                                 override suspend fun register(installationId: String) = register.invoke(installationId)
+
+                                override fun notifications() = notifications
                             }
                         }
                     }
