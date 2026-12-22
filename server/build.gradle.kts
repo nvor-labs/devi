@@ -55,7 +55,10 @@ apollo {
         packageName.set("org.vorkinn.devi.github.graphql")
         introspection {
             endpointUrl.set("https://api.github.com/graphql")
-            headers.put("Authorization", "Bearer ${System.getenv("GITHUB_TOKEN")}")
+            headers.put(
+                "Authorization",
+                providers.environmentVariable("GITHUB_TOKEN").orElse("").map { "Bearer $it" },
+            )
             schemaFile.set(file("src/main/graphql/schema.graphqls"))
         }
         @OptIn(ApolloExperimental::class)
