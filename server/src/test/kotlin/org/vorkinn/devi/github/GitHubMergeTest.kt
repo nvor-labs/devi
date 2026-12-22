@@ -3,6 +3,7 @@ package org.vorkinn.devi.github
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -19,6 +20,8 @@ class GitHubMergeTest {
 
     private val mockServer = MockServer()
     private val whenGreen = pullRequestJson(number = 1, checks = "PENDING", mergeStateStatus = "BLOCKED")
+
+    @AfterTest fun closeServer() = mockServer.close()
 
     @Test
     fun `a clean pull request is squashed at the commit the user saw`() = runTest {

@@ -1,17 +1,5 @@
 package org.vorkinn.devi.github
 
-import com.apollographql.apollo.api.http.HttpRequest
-import com.apollographql.apollo.api.http.HttpResponse
-import com.apollographql.apollo.exception.ApolloHttpException
-import com.apollographql.apollo.exception.ApolloNetworkException
-import com.apollographql.apollo.network.http.HttpInterceptor
-import com.apollographql.apollo.network.http.HttpInterceptorChain
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest as JavaHttpRequest
-import java.net.http.HttpResponse as JavaHttpResponse
 import java.nio.ByteBuffer
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -23,14 +11,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlinx.coroutines.future.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -43,60 +27,24 @@ import kotlinx.serialization.json.put
 class GitHubAppAuth(
     private val clientId: String,
     privateKeyBase64: String,
-    private val apiUrl: String = "https://api.github.com",
+    apiUrl: String = "https://api.github.com",
     private val clock: Clock = Clock.System,
-    private val timeout: Duration = 30.seconds,
-) : HttpInterceptor {
+    timeout: Duration = 30.seconds,
+) : GitHubAuth {
 
     private val privateKey = parsePrivateKey(privateKeyBase64)
-    private val httpClient = HttpClient.newHttpClient()
-    private val json = Json { ignoreUnknownKeys = true }
+    private val app = GitHubRestClient({ createJwt() }, apiUrl, timeout)
     private val mutex = Mutex()
     private var token: InstallationToken? = null
 
-    override suspend fun intercept(request: HttpRequest, chain: HttpInterceptorChain): HttpResponse =
-        chain.proceed(request.newBuilder().addHeader("Authorization", "Bearer ${currentToken()}").build())
-
-    private suspend fun currentToken(): String = mutex.withLock {
+    override suspend fun token(): String = mutex.withLock {
         val current = token?.takeIf { clock.now() < it.expiresAt - 5.minutes } ?: createToken().also { token = it }
         current.token
     }
 
     private suspend fun createToken(): InstallationToken {
-        val installation = send<Installation>("GET", "/orgs/nvor-labs/installation")
-        return send("POST", "/app/installations/${installation.id}/access_tokens")
-    }
-
-    /** Throws only [com.apollographql.apollo.exception.ApolloException]s, like the request that needs the token. */
-    @Suppress("ThrowsCount") // One for each way the call fails.
-    private suspend inline fun <reified T> send(method: String, path: String): T {
-        val request =
-            JavaHttpRequest.newBuilder(URI("$apiUrl$path"))
-                .method(method, JavaHttpRequest.BodyPublishers.noBody())
-                .header("Accept", "application/vnd.github+json")
-                .header("Authorization", "Bearer ${createJwt()}")
-                .build()
-        try {
-            // Not the request's own timeout, which stops counting once the headers arrive and so misses a stalled body.
-            val response =
-                withTimeoutOrNull(timeout) {
-                    httpClient.sendAsync(request, JavaHttpResponse.BodyHandlers.ofString()).await()
-                } ?: throw ApolloNetworkException("Signing in as the GitHub App timed out: $method $path")
-            if (response.statusCode() !in HttpURLConnection.HTTP_OK..<HttpURLConnection.HTTP_MULT_CHOICE) {
-                throw ApolloHttpException(
-                    statusCode = response.statusCode(),
-                    headers = emptyList(),
-                    body = null,
-                    message = "Signing in as the GitHub App failed: $method $path returned ${response.statusCode()}",
-                )
-            }
-            return json.decodeFromString(response.body())
-        } catch (e: IOException) {
-            throw ApolloNetworkException("Signing in as the GitHub App failed: $method $path", e)
-        } catch (ignored: SerializationException) {
-            // Without the cause, whose message quotes the response and so could put a token in the log.
-            throw ApolloNetworkException("Signing in as the GitHub App failed: unexpected response to $method $path")
-        }
+        val installation = app.get<Installation>("/orgs/nvor-labs/installation")
+        return app.postForAnswer("/app/installations/${installation.id}/access_tokens")
     }
 
     private fun createJwt(): String {

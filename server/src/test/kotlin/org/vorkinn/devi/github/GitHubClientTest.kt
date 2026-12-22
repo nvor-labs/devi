@@ -6,6 +6,7 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,6 +26,8 @@ import org.vorkinn.devi.github.graphql.type.StatusState
 class GitHubClientTest {
 
     val mockServer = MockServer()
+
+    @AfterTest fun closeServer() = mockServer.close()
 
     @Test
     fun `server error throws`() = runTest {

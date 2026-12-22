@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.gitHubApolloClient
+import org.vorkinn.devi.releases.unreachableReleases
 
 /** Requests to /rpc which must be turned away. ApplicationTest covers one which is let in. */
 class AuthenticationTest {
@@ -41,6 +42,7 @@ class AuthenticationTest {
             embeddedServer(Netty, port = 0, host = "127.0.0.1") {
                     module(
                         GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                        unreachableReleases(),
                         oidcIssuer = identityProvider.issuer,
                         oidcClientId = CLIENT_ID,
                     )

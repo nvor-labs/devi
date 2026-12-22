@@ -31,10 +31,12 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
     val devices by rememberFollowed(client, follow = place.tab == AppTab.DEVICES) { devices() }
     val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
+    val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
     // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
-    // Leaving a pull request's screen mustn't cancel a merge the user has confirmed, so merges run here.
-    val merges = rememberCoroutineScope()
+    // Leaving a screen mustn't cancel what the user has confirmed on it, so merges, releases and promotions run here.
+    val confirmed = rememberCoroutineScope()
+    val starts = remember { Starts(confirmed, client::release, client::promote) }
     val restarts = rememberRestarts(client)
 
     BackToTab(place, prs, devices)
@@ -53,7 +55,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
                 prId,
                 listEntry = prs?.find { it.id == prId },
                 fetch = client::pullRequestDetail,
-                onMerge = { id, headRefOid -> merges.async { client.merge(id, headRefOid) }.await() },
+                onMerge = { id, headRefOid -> confirmed.async { client.merge(id, headRefOid) }.await() },
                 onBack = place::backToTab,
             )
         place.openDeviceId != null -> DeviceDetailScreen(place.openDevice(devices), onBack = place::backToTab)
@@ -73,6 +75,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
                             )
                         AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange, restarts)
                         AppTab.HOSTS -> HostList(hosts)
+                        AppTab.RELEASES -> ReleaseList(projects, starts)
                     }
                 }
             }
