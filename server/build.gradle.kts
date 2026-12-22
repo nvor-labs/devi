@@ -45,8 +45,8 @@ jib {
 }
 
 dependencies {
-    api(project(":core"))
-    implementation(libs.logback)
+    implementation(project(":core"))
+    runtimeOnly(libs.logback) // Configured by logback.xml; no code names it.
     implementation(libs.kotlinx.rpc.krpc.ktor.server)
     implementation(libs.kotlinx.rpc.krpc.serialization.json)
     implementation(libs.ktor.server.auth)

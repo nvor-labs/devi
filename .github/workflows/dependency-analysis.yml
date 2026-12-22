@@ -1,0 +1,40 @@
+name: Dependency analysis
+
+# Run by hand. The advice needs a person to judge it, as the plugin only sees the Android and JVM sides of the
+# multiplatform modules, so this never gates a pull request.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The JDK gradle/gradle-daemon-jvm.properties pins, so Gradle doesn't download its own.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 21
+
+      # Accepts the SDK licenses, so the Android Gradle Plugin can install any SDK package the runner lacks.
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
+
+      - name: Analyse the dependencies
+        run: |
+          ./gradlew buildHealth --stacktrace
+          {
+            echo '```'
+            cat build/reports/dependency-analysis/build-health-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

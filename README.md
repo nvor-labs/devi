@@ -47,6 +47,13 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 CI runs all three.
 
+### Dependencies and image
+
+`./gradlew buildHealth` lists unused and undeclared dependencies; the
+[Dependency analysis](./.github/workflows/dependency-analysis.yml) workflow runs it on demand. Treat its advice with care:
+it only sees the Android and JVM sides of the multiplatform modules. Deploy scans the server's image with Trivy and
+reports what it finds to code scanning.
+
 ### Git hooks
 
 The pre-commit hook scans for secrets and checks Kotlin formatting, the workflows, the compose file and JSON files. It needs Docker

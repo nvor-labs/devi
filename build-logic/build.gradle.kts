@@ -5,6 +5,7 @@ plugins {
 // compileOnly: the root build.gradle.kts puts these plugins on the classpath.
 dependencies {
     compileOnly(libs.android.gradlePlugin)
+    compileOnly(libs.dependencyAnalysis.gradlePlugin)
     compileOnly(libs.detekt.gradlePlugin)
     compileOnly(libs.kotlin.gradlePlugin)
     compileOnly(libs.kover.gradlePlugin)

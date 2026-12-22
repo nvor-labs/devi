@@ -60,6 +60,40 @@ jobs:
           REGISTRY_PASSWORD: ${{ github.token }}
         run: ./gradlew :server:publishImage --stacktrace
 
+  # Reports the image's known vulnerabilities to code scanning. deploy doesn't wait for it, so a newly published CVE never
+  # holds one back.
+  scan:
+    needs: [ image ]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # Pulls the image from ghcr.io
+      security-events: write # Uploads findings to code scanning
+    steps:
+      # Trivy's releases were compromised in March 2026 (GHSA-69fq-xp46-6x23). Both the action and the version of Trivy
+      # it downloads are from after that; check the advisories before changing either.
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+        with:
+          image-ref: ghcr.io/nvor-labs/devi-server:${{ github.sha }}
+          version: v0.77.0
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+
+      - name: Upload the findings
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+
   deploy:
     needs: [ image ]
     if: github.ref == 'refs/heads/main'

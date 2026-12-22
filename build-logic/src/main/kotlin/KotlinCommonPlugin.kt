@@ -8,6 +8,8 @@ class KotlinCommonPlugin : Plugin<Project> {
     override fun apply(target: Project): Unit =
         with(target) {
             pluginManager.apply("devi.formatting")
+            // For buildHealth, which the root project runs.
+            pluginManager.apply("com.autonomousapps.dependency-analysis")
             configureDetekt()
             configureKover()
 
