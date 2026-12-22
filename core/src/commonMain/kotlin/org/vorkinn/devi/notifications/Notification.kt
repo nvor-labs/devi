@@ -3,7 +3,14 @@ package org.vorkinn.devi.notifications
 import kotlinx.serialization.Serializable
 import org.vorkinn.devi.devices.DeviceEnvironment
 
-@Serializable data class Notification(val title: String, val body: String, val subject: Subject)
+/** @param choices what the user can answer it with, which only another app asks for. Empty if it asks nothing. */
+@Serializable
+data class Notification(
+    val title: String,
+    val body: String,
+    val subject: Subject,
+    val choices: List<String> = emptyList(),
+)
 
 /** What a notification is about, which the app opens when it's tapped. */
 @Serializable

@@ -18,12 +18,14 @@ private const val MAX_NOTIFICATIONS = 100
  * Where every notification goes, whatever it's about: it's added to the list in the app, then pushed. The latest are
  * kept in [file] as [JsonFile] describes.
  *
+ * @param answered told of one which the user has just answered
  * @param dismiss has the phones take down what they show of one
  * @param push sends one to the phones
  */
 class NotificationCentre(
     file: Path?,
     private val clock: Clock = Clock.System,
+    private val answered: (SentNotification) -> Unit = {},
     private val dismiss: (SentNotification) -> Unit = {},
     private val push: (SentNotification) -> Unit = {},
 ) {
@@ -53,6 +55,27 @@ class NotificationCentre(
         withContext(Dispatchers.IO) { file.write(kept) }
         removed.distinctBy { it.shown }.forEach(dismiss)
         removed
+    }
+
+    /**
+     * Keeps [choice] as the answer to the one with this [id], tells of it and has the phones take the question down.
+     * The first answer stands.
+     */
+    suspend fun answer(id: String, choice: String): AnswerResult = mutex.withLock {
+        val asked = latest.value.find { it.id == id }
+        when {
+            asked == null || choice !in asked.notification.choices -> AnswerResult.GONE
+            asked.answer != null -> AnswerResult.ANSWERED_BEFORE
+            else -> {
+                val kept = asked.copy(answer = Answer(choice, clock.now()))
+                val changed = latest.value.map { if (it.id == id) kept else it }
+                latest.value = changed
+                withContext(Dispatchers.IO) { file.write(changed) }
+                answered(kept)
+                dismiss(kept)
+                AnswerResult.TAKEN
+            }
+        }
     }
 
     /**

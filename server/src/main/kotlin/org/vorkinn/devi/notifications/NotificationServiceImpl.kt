@@ -7,4 +7,6 @@ class NotificationServiceImpl(private val installations: Installations, private 
     override suspend fun register(installationId: String) = installations.register(installationId)
 
     override fun notifications(): Flow<List<SentNotification>> = centre.notifications
+
+    override suspend fun answer(id: String, choice: String): AnswerResult = centre.answer(id, choice)
 }

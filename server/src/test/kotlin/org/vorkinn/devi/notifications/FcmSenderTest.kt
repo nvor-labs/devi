@@ -146,6 +146,15 @@ class FcmSenderTest {
     }
 
     @Test
+    fun `a question's message has its choices, as a JSON list`() = sending { sender ->
+        installations.register("phone")
+
+        sender.send(sent(Notification("Deploy?", "", Subject.Sender("ci", null), listOf("Approve", "No, \"wait\""))))
+
+        assertEquals("""["Approve","No, \"wait\""]""", data(next()).getValue("choices").jsonPrimitive.content)
+    }
+
+    @Test
     fun `long text is shortened to what FCM takes, without splitting a character`() = sending { sender ->
         installations.register("phone")
 

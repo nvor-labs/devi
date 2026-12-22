@@ -19,8 +19,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -141,6 +143,9 @@ private fun JsonObject.fits() = toString().toByteArray().size <= MAX_DATA_BYTES
 private fun data(sent: SentNotification, title: String, body: String) = buildJsonObject {
     put("title", title)
     put("body", body)
+    // FCM's data is text only, so the list goes as JSON.
+    val choices = sent.notification.choices
+    if (choices.isNotEmpty()) put("choices", JsonArray(choices.map(::JsonPrimitive)).toString())
     subject(sent)
 }
 

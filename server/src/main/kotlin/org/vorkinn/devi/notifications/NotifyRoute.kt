@@ -18,6 +18,8 @@ import java.nio.charset.CharacterCodingException
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -35,12 +37,21 @@ private const val MAX_BODY_BYTES = 4 * MAX_TEXT_BYTES
 /** A longer one leaves no room for the message on its way to the phone. */
 private const val MAX_LINK_LENGTH = 1000
 
+/** As many as Android shows as buttons. */
+private const val MAX_CHOICES = 3
+
+/** What fits on a button. */
+private const val MAX_CHOICE_LENGTH = 40
+
 /** Why a notification isn't taken. */
 private class Refusal(val status: HttpStatusCode, val reason: String)
 
 /**
  * Takes notifications from other apps at /notify, in the format of ntfy (https://docs.ntfy.sh/publish), so that those
  * which know ntfy need nothing more. What ntfy can do besides a title, a message and a link is ignored.
+ *
+ * Beyond ntfy, a notification can have choices for the user to answer with, in a Choices header with commas between
+ * them or a JSON list. ntfy's own actions are something else: what the phone does by itself when one is tapped.
  *
  * It's either a POST to /notify/{sender}, or one of JSON to /notify, whose topic is the sender. The answer has the ID
  * the notification is kept under, which a DELETE to /notify/{sender}/{id} cancels it by, as ntfy deletes one.
@@ -53,15 +64,18 @@ fun Route.notify(
     cancel: suspend (sender: String, id: String) -> Boolean,
 ) {
     suspend fun ApplicationCall.take(sender: String, body: String, json: JsonObject?) {
-        val notification = notification(sender, request, body, json) ?: return refuse(EMPTY)
+        val choices = choices(request, json)
+        val notification = notification(sender, request, body, json)?.copy(choices = choices.orEmpty())
         val refusal =
             when {
+                choices == null -> BAD_CHOICES
+                notification == null -> EMPTY
                 !NAME.matches(sender) -> BAD_NAME
                 notification.textBytes() > MAX_TEXT_BYTES -> TOO_LARGE
                 !limit.allows(sender) -> TOO_MANY
                 else -> null
             }
-        if (refusal != null) return refuse(refusal)
+        if (refusal != null || notification == null) return refuse(refusal ?: EMPTY)
         val sent = send(notification)
         val answer = buildJsonObject {
             put("id", sent.id)
@@ -107,6 +121,11 @@ private val BAD_NAME = Refusal(HttpStatusCode.BadRequest, "A sender's name has u
 private val TOO_LARGE = Refusal(HttpStatusCode.PayloadTooLarge, "More than $MAX_TEXT_BYTES bytes")
 private val TOO_MANY = Refusal(HttpStatusCode.TooManyRequests, "Too many notifications")
 private val EMPTY = Refusal(HttpStatusCode.BadRequest, "No title or message")
+private val BAD_CHOICES =
+    Refusal(
+        HttpStatusCode.BadRequest,
+        "Choices are up to $MAX_CHOICES different texts of up to $MAX_CHOICE_LENGTH characters",
+    )
 private val NOT_THERE = Refusal(HttpStatusCode.NotFound, "No such notification from this sender")
 private val NO_TOPIC = Refusal(HttpStatusCode.BadRequest, "Not JSON with a topic")
 
@@ -132,6 +151,23 @@ private fun notification(sender: String, request: ApplicationRequest, body: Stri
     if (title == null && message.isEmpty()) return null
     val link = json?.string("click") ?: request.parameter("click", "x-click")
     return Notification(title ?: sender, message, Subject.Sender(sender, link?.takeIf(::canBeOpened)))
+}
+
+/** Empty if it asks nothing. Null if what it asks can't be shown as buttons. */
+private fun choices(request: ApplicationRequest, json: JsonObject?): List<String>? {
+    val choices =
+        when (val listed = json?.get("choices")?.takeUnless { it is JsonNull }) {
+            null -> request.parameter("choices", "x-choices")?.split(',')?.map { it.trim() }.orEmpty()
+            is JsonArray -> listed.map { (it as? JsonPrimitive)?.takeIf { text -> text.isString }?.content?.trim() }
+            // Not a list, which nothing below takes.
+            else -> listOf(null)
+        }
+    val buttons =
+        choices.size <= MAX_CHOICES &&
+            choices.all { !it.isNullOrEmpty() && it.length <= MAX_CHOICE_LENGTH } &&
+            choices.distinct().size == choices.size &&
+            (choices.isNotEmpty() || json?.get("choices") !is JsonArray)
+    return choices.filterNotNull().takeIf { buttons }
 }
 
 private fun Notification.textBytes() = title.toByteArray().size + body.toByteArray().size
