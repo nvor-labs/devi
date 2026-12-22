@@ -116,7 +116,7 @@ class NavigationTest {
             waitFor("Add webhooks")
 
             // Long enough for a cancellation to reach the server, if one were sent.
-            assertFailsWith<ComposeTimeoutException> { compose.waitUntil(2_000) { finished.isCompleted } }
+            assertFailsWith<ComposeTimeoutException> { compose.waitUntil(500) { finished.isCompleted } }
             release.complete(Unit)
             compose.waitUntil(10_000) { finished.isCompleted }
             assertTrue(runBlocking { finished.await() })

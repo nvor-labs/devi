@@ -35,9 +35,10 @@ class DeviClient(
     accessToken: suspend () -> String? = { null },
     url: String = "wss://devi.vorkinn.org/rpc",
     pingInterval: Duration = 15.seconds,
+    firstRetryDelay: Duration = FIRST_RETRY_DELAY,
 ) {
 
-    private val server = ServerConnections(accessToken, url, pingInterval)
+    private val server = ServerConnections(accessToken, url, pingInterval, firstRetryDelay)
 
     val notifications = NotificationClient(server)
 

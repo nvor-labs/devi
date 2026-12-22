@@ -26,6 +26,7 @@ internal class ServerConnections(
     private val accessToken: suspend () -> String?,
     private val url: String,
     pingInterval: Duration,
+    val firstRetryDelay: Duration,
 ) {
     private val httpClient =
         pingingHttpClient(pingInterval) {
@@ -39,11 +40,11 @@ internal class ServerConnections(
      * one, after a delay which doubles from one attempt to the next until something is received again.
      */
     fun <T> following(subscribe: KtorRpcClient.() -> Flow<T>): Flow<T> = flow {
-        var retryDelay = FIRST_RETRY_DELAY
+        var retryDelay = firstRetryDelay
         while (true) {
             emitAll(
                 flow { connected { emitAll(subscribe()) } }
-                    .onEach { retryDelay = FIRST_RETRY_DELAY }
+                    .onEach { retryDelay = firstRetryDelay }
                     // kRPC reports a lost connection as a CancellationException. catch handles that one too, and
                     // still lets the collector's own cancellation through.
                     .catch { println("Lost the connection to the server: $it") }

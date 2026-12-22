@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +60,7 @@ class DeviClientTest {
         val port = freePort()
         var token = "first-token"
 
-        collecting(DeviClient({ token }, serverUrl(port))) { received ->
+        collecting(DeviClient({ token }, serverUrl(port), firstRetryDelay = 50.milliseconds)) { received ->
             withServer(MutableStateFlow(webhooks), port, token = "first-token") {
                 received.await(webhooks)
             }
@@ -75,7 +76,7 @@ class DeviClientTest {
         val tokens = ArrayDeque(listOf("expired-token", TOKEN))
 
         withServer(MutableStateFlow(webhooks)) { url ->
-            collecting(DeviClient({ tokens.removeFirst() }, url)) { received ->
+            collecting(DeviClient({ tokens.removeFirst() }, url, firstRetryDelay = 50.milliseconds)) { received ->
                 received.await(webhooks)
             }
         }
@@ -87,7 +88,8 @@ class DeviClientTest {
 
         withServer(prs) { url ->
             TcpProxy(url.port).use { proxy ->
-                collecting(DeviClient({ TOKEN }, serverUrl(proxy.port))) { received ->
+                val client = DeviClient({ TOKEN }, serverUrl(proxy.port), firstRetryDelay = 50.milliseconds)
+                collecting(client) { received ->
                     received.await(webhooks)
 
                     proxy.cut()
@@ -105,7 +107,8 @@ class DeviClientTest {
 
         withServer(prs) { url ->
             TcpProxy(url.port).use { proxy ->
-                collecting(DeviClient({ TOKEN }, serverUrl(proxy.port))) { received ->
+                val client = DeviClient({ TOKEN }, serverUrl(proxy.port), firstRetryDelay = 50.milliseconds)
+                collecting(client) { received ->
                     received.await(webhooks)
 
                     proxy.goAway()
@@ -123,7 +126,13 @@ class DeviClientTest {
 
         withServer(prs) { url ->
             TcpProxy(url.port).use { proxy ->
-                val client = DeviClient({ TOKEN }, serverUrl(proxy.port), pingInterval = 1.seconds)
+                val client =
+                    DeviClient(
+                        { TOKEN },
+                        serverUrl(proxy.port),
+                        pingInterval = 1.seconds,
+                        firstRetryDelay = 50.milliseconds,
+                    )
                 collecting(client) { received ->
                     received.await(webhooks)
 
@@ -174,7 +183,7 @@ class DeviClientTest {
     }
 
     @Test
-    fun `starts again at one second once it has been connected`() {
+    fun `starts again at the first delay once it has been connected`() {
         val attempts = CopyOnWriteArrayList<TimeSource.Monotonic.ValueTimeMark>()
         val client = { url: String ->
             DeviClient(
@@ -184,18 +193,20 @@ class DeviClientTest {
                     TOKEN
                 },
                 url,
+                firstRetryDelay = 100.milliseconds,
             )
         }
 
         // A completed stream is a lost connection too, so this server makes the client connect over and over.
         withServer(flowOf(webhooks)) { url ->
             collecting(client(url)) {
-                runBlocking { withTimeout(30.seconds) { while (attempts.size < 6) delay(50) } }
+                runBlocking { withTimeout(30.seconds) { while (attempts.size < 6) delay(10) } }
             }
         }
 
+        // It would be 1.6 seconds if the delay had kept doubling.
         val gap = attempts[5] - attempts[4]
-        assertTrue(gap < 3.seconds, "Waited $gap after having been connected")
+        assertTrue(gap < 1.seconds, "Waited $gap after having been connected")
     }
 
     @Test
@@ -208,7 +219,8 @@ class DeviClientTest {
 
         withServer(flowOf(emptyList()), register = register) { url ->
             runBlocking {
-                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).notifications.register("phone") }
+                val client = DeviClient({ TOKEN }, url, firstRetryDelay = 50.milliseconds)
+                withTimeout(20.seconds) { client.notifications.register("phone") }
             }
         }
 

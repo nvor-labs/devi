@@ -134,7 +134,7 @@ fun withServer(
         val boundPort = runBlocking { server.engine.resolvedConnectors().first().port }
         block(serverUrl(boundPort))
     } finally {
-        server.stop()
+        server.stop(gracePeriodMillis = 0, timeoutMillis = 500)
     }
 }
 
