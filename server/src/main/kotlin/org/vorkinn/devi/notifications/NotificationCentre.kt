@@ -18,16 +18,18 @@ private const val MAX_NOTIFICATIONS = 100
  * Where every notification goes, whatever it's about: it's added to the list in the app, then pushed. The latest are
  * kept in [file] as [JsonFile] describes.
  *
+ * @param dismiss has the phones take down what they show of one
  * @param push sends one to the phones
  */
 class NotificationCentre(
     file: Path?,
     private val clock: Clock = Clock.System,
+    private val dismiss: (SentNotification) -> Unit = {},
     private val push: (SentNotification) -> Unit = {},
 ) {
     private val file = JsonFile(file, SentNotification.serializer())
     private val mutex = Mutex()
-    private val queue = Channel<Notification>(Channel.UNLIMITED)
+    private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val latest = MutableStateFlow(this.file.read())
 
     /** Newest first. */
@@ -43,12 +45,36 @@ class NotificationCentre(
         sent
     }
 
+    /**
+     * Takes out every one which [matches], and has the phones take them down. Returns them once the rest is saved.
+     */
+    suspend fun remove(matches: (SentNotification) -> Boolean): List<SentNotification> = mutex.withLock {
+        val (removed, kept) = latest.value.partition(matches)
+        if (removed.isEmpty()) return@withLock removed
+        latest.value = kept
+        withContext(Dispatchers.IO) { file.write(kept) }
+        removed.distinctBy { it.shown }.forEach(dismiss)
+        removed
+    }
+
     /** Has [run] add it, for whoever can't wait. */
     fun send(notification: Notification) {
-        queue.trySend(notification)
+        queue.trySend { add(notification) }
+    }
+
+    /** Has [run] remove those about a subject which [matches], after what was sent before. */
+    fun clear(matches: (Subject) -> Boolean) {
+        queue.trySend { remove { matches(it.notification.subject) } }
     }
 
     suspend fun run() {
-        for (notification in queue) add(notification)
+        for (work in queue) work()
     }
 }
+
+/**
+ * What the phone shows it as. A newer one about the same pull request or container replaces the older there, so they
+ * are one, while each of a sender's is its own.
+ */
+private val SentNotification.shown: Any
+    get() = if (notification.subject is Subject.Sender) id else notification.subject

@@ -1,9 +1,13 @@
 package org.vorkinn.devi.notifications
 
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.exists
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -23,11 +27,13 @@ class NotificationCentreTest {
         }
     private val file = createTempDirectory().resolve("notifications.json")
     private val pushed = mutableListOf<SentNotification>()
+    private val dismissed = mutableListOf<SentNotification>()
 
     private val backup =
         Notification("Backup failed", "Disk full", Subject.Sender("backup", "https://backup.vorkinn.org"))
+    private val checks = Notification("Checks failed", "devi#1", Subject.PullRequest("https://example.com/1"))
 
-    private fun centre() = NotificationCentre(file, clock) { pushed += it }
+    private fun centre() = NotificationCentre(file, clock, dismiss = { dismissed += it }) { pushed += it }
 
     private fun NotificationCentre.titles() = notifications.value.map { it.notification.title }
 
@@ -111,6 +117,64 @@ class NotificationCentreTest {
 
         withTimeout(10.seconds) { centre.notifications.first { it.size == 3 } }
         assertEquals(listOf("third", "second", "first"), centre.titles())
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `a removed notification leaves the list and the file, and is dismissed`() = runBlocking {
+        val centre = centre()
+        val kept = centre.add(backup)
+        val gone = centre.add(checks)
+
+        val removed = centre.remove { it.id == gone.id }
+
+        assertEquals(listOf(gone), removed)
+        assertEquals(listOf(kept), centre.notifications.value)
+        assertEquals(listOf(kept), centre().notifications.value)
+        assertEquals(listOf(gone), dismissed)
+    }
+
+    @Test
+    fun `several about one pull request are dismissed once, and a sender's each by itself`() = runBlocking {
+        val centre = centre()
+        repeat(2) { centre.add(checks.copy(title = "$it")) }
+        val backups = List(2) { centre.add(backup) }
+
+        centre.remove { true }
+
+        assertEquals(emptyList(), centre.notifications.value)
+        assertEquals(3, dismissed.size)
+        assertEquals(1, dismissed.count { it.notification.subject == checks.subject })
+        assertEquals(backups.toSet(), dismissed.filter { it.notification.subject == backup.subject }.toSet())
+    }
+
+    @Test
+    fun `removing nothing saves and dismisses nothing`() = runBlocking {
+        val centre = centre()
+        centre.add(backup)
+        val before = centre.notifications.value
+        // Saving would bring it back.
+        file.deleteExisting()
+
+        val removed = centre.remove { false }
+
+        assertEquals(emptyList(), removed)
+        assertSame(before, centre.notifications.value)
+        assertFalse(file.exists())
+        assertEquals(emptyList(), dismissed)
+    }
+
+    @Test
+    fun `what is cleared after it was sent doesn't come back`() = runBlocking {
+        val centre = centre()
+        val job = launch { centre.run() }
+
+        centre.send(checks)
+        centre.clear { it == checks.subject }
+        centre.send(backup)
+
+        withTimeout(10.seconds) { centre.notifications.first { list -> list.any { it.notification == backup } } }
+        assertEquals(listOf("Backup failed"), centre.titles())
         job.cancelAndJoin()
     }
 }
