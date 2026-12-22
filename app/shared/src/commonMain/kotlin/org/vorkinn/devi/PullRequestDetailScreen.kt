@@ -48,10 +48,11 @@ import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestState
 
-private val PASSED = Color(0xFF1A7F37)
+// The colours of the checks dot on the list's cards.
+private val PASSED = Color(0xFF2DA44E)
 private val FAILED = Color(0xFFCF222E)
-private val RUNNING = Color(0xFF9A6700)
-private val SKIPPED = Color(0xFF6E7781)
+private val RUNNING = Color(0xFFD4A72C)
+private val SKIPPED = Color(0xFF8C959F)
 
 /**
  * One pull request.
