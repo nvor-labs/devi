@@ -9,6 +9,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -69,7 +70,13 @@ class FcmSenderTest {
     private val installations = Installations(null)
 
     private val notification =
-        Notification("Checks failed", "devi#1: Add webhooks", Subject.PullRequest("https://example.com/1"))
+        sent(Notification("Checks failed", "devi#1: Add webhooks", Subject.PullRequest("https://example.com/1")))
+
+    private fun sent(notification: Notification) =
+        SentNotification("1", Instant.parse("2026-12-22T12:00:00Z"), notification)
+
+    private fun data(request: Received) =
+        Json.parseToJsonElement(request.body).jsonObject.getValue("message").jsonObject.getValue("data").jsonObject
 
     @AfterTest fun tearDown() = google.stop(0)
 
@@ -104,10 +111,12 @@ class FcmSenderTest {
         installations.register("phone")
 
         sender.send(
-            Notification(
-                "Container unhealthy",
-                "caddy on nikolai-server",
-                Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy"),
+            sent(
+                Notification(
+                    "Container unhealthy",
+                    "caddy on nikolai-server",
+                    Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy"),
+                )
             )
         )
 
@@ -116,8 +125,41 @@ class FcmSenderTest {
                 """{"title":"Container unhealthy","body":"caddy on nikolai-server","environment":"DEV",""" +
                     """"host":"nikolai-server","container":"caddy"}"""
             ),
-            Json.parseToJsonElement(next().body).jsonObject.getValue("message").jsonObject.getValue("data"),
+            data(next()),
         )
+    }
+
+    @Test
+    fun `a sender's message has its ID, and no url, which older apps take for a pull request`() = sending { sender ->
+        installations.register("phone")
+
+        sender.send(sent(Notification("Failed", "Disk full", Subject.Sender("backup", "https://example.com/1"))))
+        sender.send(sent(Notification("Failed", "Disk full", Subject.Sender("backup", null))))
+
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"title":"Failed","body":"Disk full","id":"1","sender":"backup","link":"https://example.com/1"}"""
+            ),
+            data(next()),
+        )
+        assertEquals(setOf("title", "body", "id", "sender"), data(next()).keys)
+    }
+
+    @Test
+    fun `long text is shortened to what FCM takes, without splitting a character`() = sending { sender ->
+        installations.register("phone")
+
+        listOf("a", "ø", "🔴", "\"", "\n").forEach { character ->
+            val long = character.repeat(4096)
+            sender.send(sent(Notification(long, "a$long", Subject.Sender("backup", null))))
+
+            val data = data(next())
+            val body = data.getValue("body").jsonPrimitive.content
+            assertTrue(data.toString().toByteArray().size in 3900..4096, "$character: ${data.toString().length}")
+            assertTrue(body.endsWith("…"))
+            assertEquals("", body.removePrefix("a").removeSuffix("…").replace(character, ""))
+            assertEquals("", data.getValue("title").jsonPrimitive.content.removeSuffix("…").replace(character, ""))
+        }
     }
 
     @Test
@@ -143,7 +185,7 @@ class FcmSenderTest {
 
         sender.send(notification)
         next()
-        sender.send(notification.copy(title = "Merge conflict"))
+        sender.send(notification.copy(notification = notification.notification.copy(title = "Merge conflict")))
 
         assertTrue("Merge conflict" in next().body)
     }

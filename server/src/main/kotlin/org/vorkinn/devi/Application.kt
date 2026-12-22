@@ -48,8 +48,15 @@ import org.vorkinn.devi.hosts.tailscaleClient
 import org.vorkinn.devi.notifications.ContainerWatcher
 import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
+import org.vorkinn.devi.notifications.NotificationCentre
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
+import org.vorkinn.devi.notifications.RateLimit
+import org.vorkinn.devi.notifications.Senders
+import org.vorkinn.devi.notifications.notify
+
+/** Notifications a minute. */
+private const val MAX_PER_SENDER = 30
 
 fun main() {
     embeddedServer(Netty, port = 8080, host = "0.0.0.0", module = Application::module).start(wait = true)
@@ -63,6 +70,8 @@ fun Application.module(
     webhookSecret: String? = System.getenv("GITHUB_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() },
     coalesceDelay: Duration = 1.seconds,
     installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
+    notificationsFile: Path? = System.getenv("NOTIFICATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
+    senders: Senders? = System.getenv("NOTIFY_TOKENS")?.takeIf { it.isNotBlank() }?.let(Senders::parse),
     fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
     deviceBrokers: Map<DeviceEnvironment, DeviceBroker> = deviceBrokers(System.getenv()),
     restartHosts: Map<DeviceEnvironment, RestartHost> = restartHosts(System.getenv()),
@@ -72,17 +81,19 @@ fun Application.module(
     val installations = Installations(installationsFile)
     // Without a key, as when running locally, nothing is sent.
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
-    val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = { sender?.send(it) })
+    val centre = NotificationCentre(notificationsFile, push = { sender?.send(it) })
+    val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = centre::send)
     val devices = MutableStateFlow<List<Device>>(emptyList())
     val containers = MutableStateFlow<List<Container>>(emptyList())
     val deviceStores = deviceBrokers.map { (environment, broker) ->
-        DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher { sender?.send(it) })
+        DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher(centre::send))
     }
     val restarters = restartHosts.mapValues { (_, host) -> ContainerRestarter(host)::restart }
 
     install(Krpc)
     launch { store.run() }
     deviceStores.forEach { launch { it.run() } }
+    launch { centre.run() }
     sender?.let { launch { it.run() } }
     tailscale?.let { client -> monitor.subscribe(ApplicationStopped) { client.close() } }
     routing {
@@ -95,11 +106,13 @@ fun Application.module(
                 registerService<DeviceService> { DeviceServiceImpl(devices) }
                 registerService<ContainerService> { ContainerServiceImpl(containers, restarters) }
                 registerService<HostService> { HostServiceImpl { tailscale?.hosts().orEmpty() } }
-                registerService<NotificationService> { NotificationServiceImpl(installations) }
+                registerService<NotificationService> { NotificationServiceImpl(installations, centre) }
             }
         }
         // Signed by GitHub rather than sent with a token. Without a secret, as when running locally, there is no route.
         webhookSecret?.let { gitHubWebhook(it, store::refresh) }
+        // Each sender has a token of its own. Without any, as when running locally, there is no route.
+        senders?.let { notify(it, RateLimit(MAX_PER_SENDER, 1.minutes), centre::add) }
     }
 }
 

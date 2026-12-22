@@ -59,7 +59,10 @@ import org.vorkinn.devi.hosts.TailscaleClient
 import org.vorkinn.devi.hosts.host
 import org.vorkinn.devi.hosts.tailscaleDeviceJson
 import org.vorkinn.devi.notifications.Installations
+import org.vorkinn.devi.notifications.Notification
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.Senders
+import org.vorkinn.devi.notifications.Subject
 
 class ApplicationTest {
 
@@ -270,6 +273,68 @@ class ApplicationTest {
         withTimeout(10.seconds) { rpcClient.withService<NotificationService>().register("phone") }
 
         assertEquals(setOf("phone"), Installations(file).all())
+    }
+
+    @Test
+    fun `what a sender posts reaches clients over RPC, without a key for FCM`() = testApplication {
+        val identityProvider = TestIdentityProvider()
+        val token = "backup-token-0123456789"
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                fcmServiceAccount = null,
+                senders = Senders.parse("backup=$token"),
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val response =
+            client.post("/notify/backup") {
+                bearerAuth(token)
+                setBody("Disk full")
+            }
+        val received = withTimeout(10.seconds) { rpcClient.withService<NotificationService>().notifications().first() }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(
+            listOf(Notification("backup", "Disk full", Subject.Sender("backup", null))),
+            received.map { it.notification },
+        )
+    }
+
+    @Test
+    fun `a pull request's notification reaches clients over RPC, without a key for FCM`() = testApplication {
+        val gitHub = MockServer()
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1, mergeable = "CONFLICTING"))
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                refreshInterval = 50.milliseconds,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                fcmServiceAccount = null,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val received =
+            withTimeout(10.seconds) {
+                rpcClient.withService<NotificationService>().notifications().first { it.isNotEmpty() }
+            }
+
+        assertEquals(listOf("Merge conflict"), received.map { it.notification.title })
     }
 
     @Test

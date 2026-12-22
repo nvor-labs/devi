@@ -14,6 +14,10 @@ services:
       GITHUB_WEBHOOK_SECRET: ${DEVI_GITHUB_WEBHOOK_SECRET:?the secret of the GitHub App's webhook}
       # The apps to notify, kept on the volume so that a deploy doesn't forget them.
       INSTALLATIONS_FILE: /data/installations.json
+      # The latest notifications, which the app lists, on the volume too.
+      NOTIFICATIONS_FILE: /data/notifications.json
+      # The apps which may send notifications to /notify, each with a token of its own: backup=<token>,sonarr=<token>.
+      NOTIFY_TOKENS: ${DEVI_NOTIFY_TOKENS:?the tokens of the apps which send notifications}
       # The Google service account which sends the notifications: its JSON key as one line of base64.
       FCM_SERVICE_ACCOUNT_BASE64: ${DEVI_FCM_SERVICE_ACCOUNT_BASE64:?the key of the Firebase service account in base64}
       # The MQTT broker which each environment's countdown-server publishes the tablets' reports to, and Telegraf its
@@ -39,7 +43,8 @@ services:
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,
-    # as it shows private repositories' pull requests, and /webhooks/github a signature with the webhook's secret.
+    # as it shows private repositories' pull requests, /webhooks/github a signature with the webhook's secret, and
+    # /notify one of the NOTIFY_TOKENS.
     ports:
       - "127.0.0.1:8090:8080"
     labels:

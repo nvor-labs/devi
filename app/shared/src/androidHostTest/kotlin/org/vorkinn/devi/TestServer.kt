@@ -36,12 +36,13 @@ import org.vorkinn.devi.github.PullRequestState
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.SentNotification
 
 const val TOKEN = "test-token"
 
 /**
  * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices],
- * [containers] and [hosts] to requests carrying [token].
+ * [containers], [hosts] and [notifications] to requests carrying [token].
  */
 fun withServer(
     pullRequests: Flow<List<PullRequest>>,
@@ -56,6 +57,7 @@ fun withServer(
     devices: Flow<List<Device>> = flowOf(emptyList()),
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
+    notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -104,6 +106,8 @@ fun withServer(
                         registerService<NotificationService> {
                             object : NotificationService {
                                 override suspend fun register(installationId: String) = register.invoke(installationId)
+
+                                override fun notifications() = notifications
                             }
                         }
                     }
