@@ -26,6 +26,7 @@ import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequestStore
 import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.gitHubWebhook
+import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
@@ -42,14 +43,17 @@ fun Application.module(
     webhookSecret: String? = System.getenv("GITHUB_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() },
     coalesceDelay: Duration = 1.seconds,
     installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
+    fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
 ) {
     configureAuth(oidcIssuer, oidcClientId)
-    val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay)
-
     val installations = Installations(installationsFile)
+    // Without a key, as when running locally, nothing is sent.
+    val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
+    val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = { sender?.send(it) })
 
     install(Krpc)
     launch { store.run() }
+    sender?.let { launch { it.run() } }
     routing {
         authenticate("pocket-id") {
             rpc("/rpc") {
