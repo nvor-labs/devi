@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.rsaKeyPair
 
 class FcmSenderTest {
@@ -67,7 +68,8 @@ class FcmSenderTest {
 
     private val installations = Installations(null)
 
-    private val notification = Notification("Checks failed", "devi#1: Add webhooks", "https://example.com/1")
+    private val notification =
+        Notification("Checks failed", "devi#1: Add webhooks", Subject.PullRequest("https://example.com/1"))
 
     @AfterTest fun tearDown() = google.stop(0)
 
@@ -94,6 +96,27 @@ class FcmSenderTest {
                     """"body":"devi#1: Add webhooks","url":"https://example.com/1"}}}"""
             ),
             Json.parseToJsonElement(request.body),
+        )
+    }
+
+    @Test
+    fun `a container's message says which it is, and has no link`() = sending { sender ->
+        installations.register("phone")
+
+        sender.send(
+            Notification(
+                "Container unhealthy",
+                "caddy on nikolai-server",
+                Subject.Container(DeviceEnvironment.DEV, "nikolai-server", "caddy"),
+            )
+        )
+
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"title":"Container unhealthy","body":"caddy on nikolai-server","environment":"DEV",""" +
+                    """"host":"nikolai-server","container":"caddy"}"""
+            ),
+            Json.parseToJsonElement(next().body).jsonObject.getValue("message").jsonObject.getValue("data"),
         )
     }
 

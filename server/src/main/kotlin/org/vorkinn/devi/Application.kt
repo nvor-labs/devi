@@ -42,6 +42,7 @@ import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.hosts.HostServiceImpl
 import org.vorkinn.devi.hosts.TailscaleClient
 import org.vorkinn.devi.hosts.tailscaleClient
+import org.vorkinn.devi.notifications.ContainerWatcher
 import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
@@ -71,7 +72,7 @@ fun Application.module(
     val devices = MutableStateFlow<List<Device>>(emptyList())
     val containers = MutableStateFlow<List<Container>>(emptyList())
     val deviceStores = deviceBrokers.map { (environment, broker) ->
-        DeviceStatusStore(environment, broker, devices, containers)
+        DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher { sender?.send(it) })
     }
 
     install(Krpc)

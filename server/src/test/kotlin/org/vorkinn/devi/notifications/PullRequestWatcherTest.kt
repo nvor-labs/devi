@@ -70,7 +70,13 @@ class PullRequestWatcherTest {
         titles(pr())
 
         assertEquals(
-            listOf(Notification("Checks failed", "devi#1: Add webhooks", "https://github.com/nvor-labs/devi/pull/1")),
+            listOf(
+                Notification(
+                    "Checks failed",
+                    "devi#1: Add webhooks",
+                    Subject.PullRequest("https://github.com/nvor-labs/devi/pull/1"),
+                )
+            ),
             watcher.list(listOf(pr(checks = FAILURE))),
         )
     }
