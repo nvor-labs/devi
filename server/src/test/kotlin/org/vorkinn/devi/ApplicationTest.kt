@@ -9,9 +9,11 @@ import com.apollographql.mockserver.awaitRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.engine.connector
@@ -38,6 +40,9 @@ import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.vorkinn.devi.containers.CADDY
 import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.containers.container
@@ -340,25 +345,33 @@ class ApplicationTest {
         val client = HttpClient(CIO) { installKrpc { serialization { json() } } }.also { opened += it }
 
         runBlocking {
-            val statuses =
+            val responses =
                 listOf(mainPort, senderPort).map { port ->
-                    val response =
-                        client.post("http://127.0.0.1:$port/notify/backup") {
-                            // What the connection came in on counts, not what it says.
-                            header("X-Forwarded-Port", "$senderPort")
-                            setBody("Disk full")
-                        }
-                    response.status
+                    client.post("http://127.0.0.1:$port/notify/backup") {
+                        // What the connection came in on counts, not what it says.
+                        header("X-Forwarded-Port", "$senderPort")
+                        setBody("Disk full")
+                    }
                 }
             val rpcClient = client.rpc("ws://127.0.0.1:$mainPort/rpc") { bearerAuth(identityProvider.token()) }
-            val received =
-                withTimeout(10.seconds) { rpcClient.withService<NotificationService>().notifications().first() }
+            val notifications = rpcClient.withService<NotificationService>()
+            val received = withTimeout(10.seconds) { notifications.notifications().first() }
 
-            assertEquals(listOf(HttpStatusCode.NotFound, HttpStatusCode.OK), statuses)
+            assertEquals(listOf(HttpStatusCode.NotFound, HttpStatusCode.OK), responses.map { it.status })
             assertEquals(
                 listOf(Notification("backup", "Disk full", Subject.Sender("backup", null))),
                 received.map { it.notification },
             )
+
+            // The sender takes it back by the ID it was answered with, on its own port only.
+            val id = Json.parseToJsonElement(responses.last().bodyAsText()).jsonObject.getValue("id").jsonPrimitive
+            assertEquals(received.single().id, id.content)
+            val cancelled =
+                listOf(mainPort, senderPort).map { port ->
+                    client.delete("http://127.0.0.1:$port/notify/backup/${id.content}").status
+                }
+            assertEquals(listOf(HttpStatusCode.NotFound, HttpStatusCode.OK), cancelled)
+            withTimeout(10.seconds) { notifications.notifications().first { it.isEmpty() } }
         }
     }
 

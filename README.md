@@ -114,6 +114,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
     app which knows ntfy takes `http://devi:8081/notify` as its server and the name as the topic.
   - **Limits:** a link has to be `https://`, or it's left out. The title and the message can be 4 KB together, and each
     sender can send 30 a minute.
+  - **Taking one back:** the answer has the `id` Devi keeps the notification under. The sender removes it from the
+    app's list and the phone with `curl -X DELETE http://devi:8081/notify/backup/<id>`, as ntfy deletes one. It's 404
+    under another name, or once the notification is no longer among the latest 100.
 - **Tablets:** the server follows them on the MQTT brokers which countdown-server publishes their reports to in dev and
   in production, as the user `devi`. The passwords are the ones countdown-server uses, at
   `secret/countdown/dev/mqtt-devi` and `secret/countdown/prod/mqtt-devi`. The server reaches the brokers over the

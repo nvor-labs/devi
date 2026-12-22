@@ -8,6 +8,7 @@ import io.ktor.server.request.header
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.post
 import io.ktor.utils.io.readBuffer
 import java.net.URI
@@ -41,11 +42,16 @@ private class Refusal(val status: HttpStatusCode, val reason: String)
  * Takes notifications from other apps at /notify, in the format of ntfy (https://docs.ntfy.sh/publish), so that those
  * which know ntfy need nothing more. What ntfy can do besides a title, a message and a link is ignored.
  *
- * It's either a POST to /notify/{sender}, or one of JSON to /notify, whose topic is the sender.
+ * It's either a POST to /notify/{sender}, or one of JSON to /notify, whose topic is the sender. The answer has the ID
+ * the notification is kept under, which a DELETE to /notify/{sender}/{id} cancels it by, as ntfy deletes one.
  *
  * It asks for no token, so whoever can reach it can send, under any name. It mustn't be on a port which Caddy serves.
  */
-fun Route.notify(limit: RateLimit, send: suspend (Notification) -> Unit) {
+fun Route.notify(
+    limit: RateLimit,
+    send: suspend (Notification) -> SentNotification,
+    cancel: suspend (sender: String, id: String) -> Boolean,
+) {
     suspend fun ApplicationCall.take(sender: String, body: String, json: JsonObject?) {
         val notification = notification(sender, request, body, json) ?: return refuse(EMPTY)
         val refusal =
@@ -56,8 +62,9 @@ fun Route.notify(limit: RateLimit, send: suspend (Notification) -> Unit) {
                 else -> null
             }
         if (refusal != null) return refuse(refusal)
-        send(notification)
+        val sent = send(notification)
         val answer = buildJsonObject {
+            put("id", sent.id)
             put("event", "message")
             put("topic", sender)
             put("title", notification.title)
@@ -70,6 +77,19 @@ fun Route.notify(limit: RateLimit, send: suspend (Notification) -> Unit) {
         val sender = call.parameters["sender"].orEmpty()
         val body = call.body() ?: return@post call.refuse(TOO_LARGE)
         call.take(sender, body, json = null)
+    }
+
+    // Not held to the limit, which is on what reaches the phone: this only takes away.
+    delete("/notify/{sender}/{id}") {
+        val sender = call.parameters["sender"].orEmpty()
+        val id = call.parameters["id"].orEmpty()
+        if (!cancel(sender, id)) return@delete call.refuse(NOT_THERE)
+        val answer = buildJsonObject {
+            put("id", id)
+            put("event", "message_delete")
+            put("topic", sender)
+        }
+        call.respondText(answer.toString(), ContentType.Application.Json)
     }
 
     // Beszel's library asks for the one with a slash.
@@ -87,6 +107,7 @@ private val BAD_NAME = Refusal(HttpStatusCode.BadRequest, "A sender's name has u
 private val TOO_LARGE = Refusal(HttpStatusCode.PayloadTooLarge, "More than $MAX_TEXT_BYTES bytes")
 private val TOO_MANY = Refusal(HttpStatusCode.TooManyRequests, "Too many notifications")
 private val EMPTY = Refusal(HttpStatusCode.BadRequest, "No title or message")
+private val NOT_THERE = Refusal(HttpStatusCode.NotFound, "No such notification from this sender")
 private val NO_TOPIC = Refusal(HttpStatusCode.BadRequest, "Not JSON with a topic")
 
 private suspend fun ApplicationCall.refuse(refusal: Refusal) {
