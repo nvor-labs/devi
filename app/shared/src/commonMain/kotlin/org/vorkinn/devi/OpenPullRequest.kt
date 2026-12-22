@@ -1,5 +1,6 @@
 package org.vorkinn.devi
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -16,6 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheckStatus
 import org.vorkinn.devi.github.PullRequestDetail
@@ -34,6 +37,7 @@ fun OpenPullRequest(
     id: String,
     listEntry: PullRequest?,
     fetch: suspend (id: String) -> PullRequestDetail,
+    onMerge: suspend (id: String, headRefOid: String) -> MergeResult,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,8 +66,9 @@ fun OpenPullRequest(
         }
     }
 
+    val pullRequest = detail?.pullRequest ?: listEntry
     PullRequestDetailScreen(
-        pullRequest = detail?.pullRequest ?: listEntry,
+        pullRequest = pullRequest,
         detail = detail,
         failed = failed,
         onBack = onBack,
@@ -72,5 +77,7 @@ fun OpenPullRequest(
             failed = false
             retries++
         },
-    )
+    ) {
+        pullRequest?.let { MergeButton(it, onMerge, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    }
 }

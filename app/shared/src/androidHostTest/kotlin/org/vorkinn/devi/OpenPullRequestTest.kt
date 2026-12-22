@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequestCheck
 import org.vorkinn.devi.github.PullRequestCheckStatus
 import org.vorkinn.devi.github.PullRequestDetail
@@ -50,6 +51,7 @@ class OpenPullRequestTest {
                         asked += it
                         answer()
                     },
+                    onMerge = { _, _ -> MergeResult.Merged },
                     onBack = {},
                 )
             }
