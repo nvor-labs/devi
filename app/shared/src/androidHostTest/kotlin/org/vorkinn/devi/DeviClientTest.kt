@@ -180,6 +180,23 @@ class DeviClientTest {
         assertTrue(gap < 3.seconds, "Waited $gap after having been connected")
     }
 
+    @Test
+    fun `registers for notifications, trying again until the server takes it`() {
+        val received = mutableListOf<String>()
+        val register: suspend (String) -> Unit = {
+            received += it
+            check(received.size > 1) { "Not this time" }
+        }
+
+        withServer(flowOf(emptyList()), register = register) { url ->
+            runBlocking {
+                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).register("phone") }
+            }
+        }
+
+        assertEquals(listOf("phone", "phone"), received)
+    }
+
     private val String.port: Int get() = removeSuffix("/rpc").substringAfterLast(':').toInt()
 
     /** Collects from [client] in the background for as long as [block] runs. */

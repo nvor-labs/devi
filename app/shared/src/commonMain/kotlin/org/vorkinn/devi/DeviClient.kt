@@ -1,23 +1,29 @@
 package org.vorkinn.devi
 
 import io.ktor.client.request.bearerAuth
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeout
+import kotlinx.rpc.krpc.ktor.client.KtorRpcClient
 import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.notifications.NotificationService
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val FIRST_RETRY_DELAY = 1.seconds
 private val MAX_RETRY_DELAY = 30.seconds
+private val REGISTER_TIMEOUT = 30.seconds
 
 class DeviClient(
     private val accessToken: suspend () -> String? = { null },
@@ -50,12 +56,39 @@ class DeviClient(
         }
     }
 
+    /**
+     * Has the server send this installation's notifications. Returns once it has taken the ID, trying again until it
+     * does, with the same delays as [pullRequests].
+     */
+    suspend fun register(installationId: String) {
+        var retryDelay = FIRST_RETRY_DELAY
+        while (true) {
+            try {
+                withTimeout(REGISTER_TIMEOUT) {
+                    connected { withService<NotificationService>().register(installationId) }
+                }
+                return
+            } catch (e: Exception) {
+                // A lost connection arrives as a CancellationException, so only stop if the caller has cancelled.
+                currentCoroutineContext().ensureActive()
+                println("Couldn't register for notifications: $e")
+            }
+            delay(retryDelay)
+            retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)
+        }
+    }
+
     /** The pull requests over one new connection, which is closed once this is no longer collected. */
     private fun connection(): Flow<List<PullRequest>> = flow {
+        connected { emitAll(withService<GitHubService>().pullRequests()) }
+    }
+
+    /** Runs [block] over a new connection, which is closed afterwards. */
+    private suspend fun <T> connected(block: suspend KtorRpcClient.() -> T): T {
         val token = accessToken()
         val rpcClient = httpClient.rpc(url) { token?.let { bearerAuth(it) } }
         try {
-            emitAll(rpcClient.withService<GitHubService>().pullRequests())
+            return rpcClient.block()
         } finally {
             rpcClient.close()
         }
