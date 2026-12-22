@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -31,31 +32,68 @@ import org.vorkinn.devi.releases.StartResult
 /**
  * A button which starts something, with what there is to say about that below it.
  *
- * @param last the last time it was started, or null if it hasn't been
- * @param started says that the last time has started, or null once that's plain to see
- * @param disabledReason why it can't be started now, or null if it can
+ * @param sending whether the last time it was started is still being sent
+ * @param showNotes false where the [notes] are shown elsewhere
+ * @param tonal for a button which matters less than the one beside it
  */
 @Composable
 internal fun StartButton(
     label: String,
-    last: Start?,
-    started: String?,
-    disabledReason: String?,
+    sending: Boolean,
+    notes: StartNotes,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showNotes: Boolean = true,
+    tonal: Boolean = false,
 ) {
-    val sending = last?.sending == true
+    val text = if (sending) "Starting…" else label
+    val enabled = !sending && notes.disabledReason == null
+    val shape = MaterialTheme.shapes.medium
     Column(modifier) {
-        Button(onClick, Modifier.fillMaxWidth(), enabled = !sending && disabledReason == null) {
-            Text(if (sending) "Starting…" else label)
+        if (tonal) {
+            FilledTonalButton(onClick, Modifier.fillMaxWidth(), enabled = enabled, shape = shape) { Text(text) }
+        } else {
+            Button(onClick, Modifier.fillMaxWidth(), enabled = enabled, shape = shape) { Text(text) }
         }
-        if (disabledReason != null) Text(disabledReason, style = MaterialTheme.typography.bodySmall)
-        if (started != null) Text(started, style = MaterialTheme.typography.bodySmall)
-        val refusal = (last?.result as? StartResult.Refused)?.reason
-        if (refusal != null && refusal != disabledReason) {
-            Text(refusal, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
+        if (showNotes) StartNotesText(notes)
     }
+}
+
+/** What the [notes] say, one below the other, and nothing at all if they say nothing. */
+@Composable
+internal fun StartNotesText(notes: StartNotes, modifier: Modifier = Modifier) {
+    if (notes.isEmpty) return
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodySmall
+    Column(modifier) {
+        notes.disabledReason?.let { Text(it, color = quiet, style = style) }
+        notes.started?.let { Text(it, color = quiet, style = style) }
+        notes.refusal?.let { Text(it, color = MaterialTheme.colorScheme.error, style = style) }
+    }
+}
+
+/**
+ * What there is to say about something which can be started.
+ *
+ * @property disabledReason why it can't be started now, or null if it can
+ * @property started says that the last time has started, or null once that's plain to see
+ * @property refusal why the last time was refused, or null if it wasn't or if [disabledReason] says the same
+ */
+internal data class StartNotes(val disabledReason: String?, val started: String?, val refusal: String?) {
+    val isEmpty
+        get() = disabledReason == null && started == null && refusal == null
+}
+
+/**
+ * The notes on something which can be started, with why it was refused if it was.
+ *
+ * @param last the last time it was started, or null if it hasn't been
+ * @param started says that the last time has started, or null once that's plain to see
+ * @param disabledReason why it can't be started now, or null if it can
+ */
+internal fun startNotes(last: Start?, started: String?, disabledReason: String?): StartNotes {
+    val refusal = (last?.result as? StartResult.Refused)?.reason
+    return StartNotes(disabledReason, started, refusal.takeIf { it != disabledReason })
 }
 
 /** A version to pick, with a [note] on it. */

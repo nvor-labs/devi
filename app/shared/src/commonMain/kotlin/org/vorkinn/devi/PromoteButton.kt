@@ -12,7 +12,11 @@ import kotlin.time.Instant
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.Promotion
 
-/** Offers to promote one of the releases in [promotion], and asks the user which one before doing so. */
+/**
+ * Offers to promote one of the releases in [promotion], and asks the user which one before doing so.
+ *
+ * @param showNotes false where the [promotionNotes] are shown elsewhere
+ */
 @Composable
 fun PromoteButton(
     project: Project,
@@ -20,18 +24,18 @@ fun PromoteButton(
     now: Instant,
     starts: Starts,
     modifier: Modifier = Modifier,
+    showNotes: Boolean = true,
 ) {
     // What there was to promote when the button was pressed, which the list may have moved on from since.
     var asked by remember(project.repo) { mutableStateOf<Promotion?>(null) }
-    val last = starts.lastPromotion(project)
 
     StartButton(
         "Promote",
-        last,
-        started = last?.takeIf { it.awaitsRun(project.runs) }?.let { "Started promoting ${it.tag}" },
-        disabledReason = if (promotion.releases.isEmpty()) "There's nothing to promote yet" else null,
+        sending = starts.lastPromotion(project)?.sending == true,
+        notes = promotionNotes(project, promotion, starts),
         onClick = { asked = promotion },
         modifier,
+        showNotes = showNotes,
     )
 
     asked?.let { confirming ->
@@ -46,6 +50,16 @@ fun PromoteButton(
             onDismiss = { asked = null },
         )
     }
+}
+
+/** What there is to say about promoting [project], which [PromoteButton] shows unless it's told not to. */
+internal fun promotionNotes(project: Project, promotion: Promotion, starts: Starts): StartNotes {
+    val last = starts.lastPromotion(project)
+    return startNotes(
+        last,
+        started = last?.takeIf { it.awaitsRun(project.runs) }?.let { "Started promoting ${it.tag}" },
+        disabledReason = if (promotion.releases.isEmpty()) "There's nothing to promote yet" else null,
+    )
 }
 
 @Composable

@@ -4,18 +4,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import org.junit.Rule
@@ -68,6 +74,26 @@ class ProjectCardTest {
 
         compose.onNodeWithText("Release").assertIsDisplayed()
         compose.onNodeWithText("Promote").assertIsDisplayed()
+    }
+
+    @Test
+    fun `says why it can't release on one line, below both buttons`() {
+        val reason = "There's nothing new on main since v2.100.0"
+        show(project(release = ReleaseAction.Disabled(reason), promotion = promotion(version("v1.43.0"))))
+
+        assertEquals(1, lineCount(reason))
+        val top = compose.onNodeWithText(reason).getBoundsInRoot().top
+        val bottoms = listOf("Release", "Promote").map { compose.onNodeWithText(it).getBoundsInRoot().bottom }
+        assertTrue(bottoms.all { top >= it }, "Top of the reason: $top. Bottoms of the buttons: $bottoms")
+    }
+
+    @Test
+    fun `reaches from one edge of the screen to the other`() {
+        show(RunState.PASSED)
+
+        val row = run().getBoundsInRoot()
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
     }
 
     @Test
@@ -154,6 +180,16 @@ class ProjectCardTest {
     }
 
     private fun run() = compose.onNode(hasText("Promote v1.43.0") and hasClickAction())
+
+    private fun lineCount(text: String): Int {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(layouts)
+        }
+        return layouts.single().lineCount
+    }
 
     private fun assertDot(description: String, color: Color) {
         run().assert(hasContentDescription(description))
