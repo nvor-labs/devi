@@ -116,6 +116,20 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
     app which knows ntfy takes `http://devi:8081/notify` as its server and the name as the topic.
   - **Limits:** a link has to be `https://`, or it's left out. The title and the message can be 4 KB together, and each
     sender can send 30 a minute.
+  - **Asking:** a `Choices: Approve, Deny` header, or `"choices": [...]` in JSON, puts up to three buttons of up to 40
+    characters each on the notification and on its card in the app. The first one tapped is the answer, and it's final.
+    Devi publishes it as `{"id": "<id>", "choice": "Approve", "answeredAt": "<time>"}` to
+    `devi/notifications/<id>/response` on an MQTT broker of its own, where it's retained for a week:
+
+    ```shell
+    id=$(curl -s -H "Choices: Approve, Deny" -d "Deploy to production?" http://devi:8081/notify/ci | jq -r .id)
+    mosquitto_sub -h devi-mqtt -t "devi/notifications/$id/response" -C 1
+    ```
+
+    The broker is at `devi-mqtt:1883` on the `edge` network and `127.0.0.1:1884` on the host. Like the endpoint it asks
+    for no password, so everything that can reach it reads every answer, and nothing else. Only the server publishes
+    there, with the password at `secret/devi/mqtt`, field `password`. Tapping a button on the phone opens Devi, which
+    sends the answer once it's signed in. While the broker is down the server holds the answers in memory.
   - **Taking one back:** the answer has the `id` Devi keeps the notification under. The sender removes it from the
     app's list and the phone with `curl -X DELETE http://devi:8081/notify/backup/<id>`, as ntfy deletes one. It's 404
     under another name, or once the notification is no longer among the latest 100.

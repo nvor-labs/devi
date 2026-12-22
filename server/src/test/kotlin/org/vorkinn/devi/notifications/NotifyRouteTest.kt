@@ -299,6 +299,54 @@ class NotifyRouteTest {
         assertEquals(List(4) { HttpStatusCode.OK }, statuses)
     }
 
+    @Test
+    fun `choices come in a header or in JSON`() {
+        post {
+            header("Choices", "Approve, Deny")
+            setBody("Deploy?")
+        }
+        post {
+            header("X-Choices", "Yes")
+            setBody("Deploy?")
+        }
+        post("/notify") {
+            setBody("""{"topic":"backup","message":"Deploy?","choices":["Approve","Deny","Later"]}""")
+        }
+
+        assertEquals(
+            listOf(listOf("Approve", "Deny"), listOf("Yes"), listOf("Approve", "Deny", "Later")),
+            sent.map { it.choices },
+        )
+    }
+
+    @Test
+    fun `choices which can't be shown as buttons are refused, and nothing is sent`() {
+        val long = "a".repeat(41)
+        val statuses =
+            listOf("A, B, C, D", "Approve, , Deny", "Approve, Deny, Approve", long).map {
+                post {
+                    header("Choices", it)
+                    setBody("Deploy?")
+                }
+            } +
+                listOf("""["A", 1]""", """"Approve"""", "[]").map {
+                    post("/notify") { setBody("""{"topic":"backup","message":"Deploy?","choices":$it}""") }
+                }
+
+        assertEquals(List(7) { HttpStatusCode.BadRequest }, statuses)
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `ntfy's own actions are not choices`() {
+        post {
+            header("Actions", "view, Open portal, https://backup.vorkinn.org")
+            setBody("Disk full")
+        }
+
+        assertEquals(listOf(emptyList()), sent.map { it.choices })
+    }
+
     /** Over a real connection, as the test client never turns headers into bytes. */
     @Test
     fun `headers can be in UTF-8`() {

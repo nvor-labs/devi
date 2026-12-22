@@ -38,9 +38,10 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
     val confirmed = rememberCoroutineScope()
     val starts = remember { Starts(confirmed, client::release, client::promote) }
     val restarts = rememberRestarts(client)
+    val answers = rememberAnswers(client)
 
     GoBack(place, prs, devices)
-    GoTo(place, destination, onDestinationShow)
+    GoTo(place, destination, answers, onDestinationShow)
 
     val prId = place.openPrId
     when {
@@ -59,7 +60,7 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
                 onScreenshot = client.devices::screenshot,
                 onCheckForUpdate = client.devices::checkForUpdate,
             )
-        place.alertsOpen -> OpenAlerts(alerts, prs, place)
+        place.alertsOpen -> OpenAlerts(alerts, prs, place, answers)
         else ->
             AppTabs(place.tab, onSelect = { place.tab = it }, onAlertsOpen = { place.show(Destination.Alerts) }) {
                 screens.SaveableStateProvider(place.tab) {

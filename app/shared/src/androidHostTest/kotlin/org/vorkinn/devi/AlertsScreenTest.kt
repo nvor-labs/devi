@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -29,6 +30,8 @@ class AlertsScreenTest {
     @get:Rule val compose = createComposeRule()
 
     private val opened = mutableListOf<Subject>()
+    private val answers = mutableListOf<Pair<String, String>>()
+    private val question = Subject.Sender("ci", null)
     private var backs = 0
 
     private val link = Subject.Sender("backup", "https://backup.vorkinn.org")
@@ -37,9 +40,70 @@ class AlertsScreenTest {
 
     private fun show(vararg alerts: SentNotification) = show(alerts.toList())
 
-    private fun show(alerts: List<SentNotification>?) {
+    private fun show(
+        alerts: List<SentNotification>?,
+        notice: String? = null,
+        answering: (String) -> Answering? = { null },
+    ) {
         val clock = compose.mainClock.testClock()
-        compose.setContent { AlertsScreen(alerts, onOpen = { opened += it }, onBack = { backs++ }, clock = clock) }
+        compose.setContent {
+            AlertsScreen(
+                alerts,
+                onOpen = { opened += it },
+                onBack = { backs++ },
+                clock = clock,
+                answering = answering,
+                notice = notice,
+                onAnswer = { alert, choice -> answers += alert.id to choice },
+            )
+        }
+    }
+
+    @Test
+    fun `a question has a button for each choice, which answers it`() {
+        show(alert("Deploy?", question, choices = listOf("Approve", "Deny")), alert("Backup failed", link))
+
+        compose.onNodeWithText("Approve").assertIsDisplayed()
+        compose.onNodeWithText("Deny").performClick()
+
+        assertEquals(listOf("Deploy?" to "Deny"), answers)
+        assertEquals(emptyList(), opened)
+    }
+
+    @Test
+    fun `an answered question says what was chosen, and has no buttons`() {
+        show(alert("Deploy?", question, choices = listOf("Approve", "Deny"), answer = "Approve"))
+
+        compose.onNodeWithText("Deploy?").assert(hasText("You chose Approve"))
+        compose.onNodeWithText("Deny").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an answer which wasn't taken for an alert that's gone shows above the others`() {
+        show(listOf(alert("Backup failed", link)), notice = "\"Approve\" wasn't sent. It can no longer be answered")
+
+        compose.onNodeWithText("\"Approve\" wasn't sent. It can no longer be answered").assertIsDisplayed()
+        compose.onNodeWithText("Backup failed").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the buttons are off while an answer is on its way`() {
+        show(listOf(alert("Deploy?", question, choices = listOf("Approve", "Deny")))) { Answering("Approve", null) }
+
+        compose.onNodeWithText("Approve").assertIsNotEnabled()
+        compose.onNodeWithText("Deny").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an answer which didn't arrive says why, and can be given again`() {
+        show(listOf(alert("Deploy?", question, choices = listOf("Approve", "Deny")))) {
+            Answering("Approve", "No answer from the server")
+        }
+
+        compose.onNodeWithText("No answer from the server").assertIsDisplayed()
+        compose.onNodeWithText("Approve").performClick()
+
+        assertEquals(listOf("Deploy?" to "Approve"), answers)
     }
 
     @Test

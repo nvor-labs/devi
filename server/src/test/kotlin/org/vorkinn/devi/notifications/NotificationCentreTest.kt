@@ -33,7 +33,11 @@ class NotificationCentreTest {
         Notification("Backup failed", "Disk full", Subject.Sender("backup", "https://backup.vorkinn.org"))
     private val checks = Notification("Checks failed", "devi#1", Subject.PullRequest("https://example.com/1"))
 
-    private fun centre() = NotificationCentre(file, clock, dismiss = { dismissed += it }) { pushed += it }
+    private val answered = mutableListOf<SentNotification>()
+    private val question = backup.copy(title = "Deploy?", choices = listOf("Approve", "Deny"))
+
+    private fun centre() =
+        NotificationCentre(file, clock, answered = { answered += it }, dismiss = { dismissed += it }) { pushed += it }
 
     private fun NotificationCentre.titles() = notifications.value.map { it.notification.title }
 
@@ -179,6 +183,50 @@ class NotificationCentreTest {
 
         assertEquals(listOf(pullRequest, second), centre.notifications.value)
         assertEquals(listOf(first), dismissed)
+    }
+
+    @Test
+    fun `an answer is kept with the notification, told of, and takes it down on the phones`() = runBlocking {
+        val centre = centre()
+        val asked = centre.add(question)
+
+        val result = centre.answer(asked.id, "Approve")
+
+        val kept = asked.copy(answer = Answer("Approve", now))
+        assertEquals(AnswerResult.TAKEN, result)
+        assertEquals(listOf(kept), centre.notifications.value)
+        assertEquals(listOf(kept), centre().notifications.value)
+        assertEquals(listOf(kept), answered)
+        assertEquals(listOf(kept), dismissed)
+    }
+
+    @Test
+    fun `the first answer is final`() = runBlocking {
+        val centre = centre()
+        val asked = centre.add(question)
+        centre.answer(asked.id, "Approve")
+
+        val result = centre.answer(asked.id, "Deny")
+
+        assertEquals(AnswerResult.ANSWERED_BEFORE, result)
+        assertEquals("Approve", centre.notifications.value.single().answer?.choice)
+        assertEquals(1, answered.size)
+    }
+
+    @Test
+    fun `what isn't there, wasn't asked or wasn't offered can't be answered`() = runBlocking {
+        val centre = centre()
+        val asked = centre.add(question)
+        val plain = centre.add(backup)
+
+        val results =
+            listOf("no-such-id" to "Approve", plain.id to "Approve", asked.id to "Maybe").map { (id, choice) ->
+                centre.answer(id, choice)
+            }
+
+        assertEquals(List(3) { AnswerResult.GONE }, results)
+        assertEquals(emptyList(), answered)
+        assertEquals(listOf(plain, asked), centre.notifications.value)
     }
 
     @Test

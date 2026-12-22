@@ -7,10 +7,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.withService
+import org.vorkinn.devi.notifications.AnswerResult
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.SentNotification
 
 private val REGISTER_TIMEOUT = 30.seconds
+private val ANSWER_TIMEOUT = 30.seconds
 
 /** The part of [DeviClient] which is about notifications. */
 class NotificationClient internal constructor(private val server: ServerConnections) {
@@ -19,6 +21,13 @@ class NotificationClient internal constructor(private val server: ServerConnecti
     fun latest(): Flow<List<SentNotification>> = server.following {
         withService<NotificationService>().notifications()
     }
+
+    /**
+     * Answers a notification, as [NotificationService.answer] describes. Null if the server didn't answer, which is
+     * safe to try again, as the first answer stands.
+     */
+    suspend fun answer(id: String, choice: String): AnswerResult? =
+        server.askedOnce(ANSWER_TIMEOUT) { withService<NotificationService>().answer(id, choice) }
 
     /**
      * Has the server send this installation's notifications. Returns once it has taken the ID, trying again until it
