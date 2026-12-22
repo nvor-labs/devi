@@ -23,6 +23,9 @@ application {
 ktor {
     docker {
         jreVersion = JavaVersion.VERSION_21
+        // Not the plugin's default, 21-jre: it's on Ubuntu 26.04, whose image ships pebble, built with a vulnerable Go,
+        // and was behind on glibc's security fixes.
+        customBaseImage = "eclipse-temurin:21-jre-noble"
         localImageName = "devi-server"
         imageTag = providers.environmentVariable("IMAGE_TAG").orElse("latest")
         externalRegistry =
