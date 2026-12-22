@@ -17,10 +17,13 @@ fun pullRequestJson(
     title: String = "Add webhooks",
     state: String = "OPEN",
     mergeable: String = "MERGEABLE",
+    mergeStateStatus: String = "CLEAN",
 ) =
     """
     {
       "__typename": "PullRequest",
+      "id": "PR_$number",
+      "repository": { "nameWithOwner": "nvor-labs/devi" },
       "number": $number,
       "title": "$title",
       "url": "https://github.com/nvor-labs/devi/pull/$number",
@@ -29,8 +32,10 @@ fun pullRequestJson(
       "author": { "__typename": "User", "login": "nvorkinn" },
       "baseRefName": "main",
       "headRefName": "feature/add-webhooks",
+      "headRefOid": "0123456789abcdef0123456789abcdef01234567",
       "statusCheckRollup": { "state": "SUCCESS" },
       "mergeable": "$mergeable",
+      "mergeStateStatus": "$mergeStateStatus",
       "autoMergeRequest": null,
       "viewerCanEnableAutoMerge": true,
       "updatedAt": "2026-02-03T04:05:06Z"

@@ -1,4 +1,6 @@
 fragment PullRequestFields on PullRequest {
+    id
+    repository { nameWithOwner }
     number
     title
     url
@@ -7,8 +9,10 @@ fragment PullRequestFields on PullRequest {
     author { login }
     baseRefName
     headRefName
+    headRefOid
     statusCheckRollup { state }
     mergeable
+    mergeStateStatus
     autoMergeRequest { enabledAt }
     viewerCanEnableAutoMerge
     updatedAt

@@ -140,6 +140,20 @@ class PullRequestStoreTest {
         }
 
     @Test
+    fun `an unknown merge state status is fetched again`() =
+        withStore(list(1)) {
+            awaitNumbers(1)
+
+            gitHub.enqueuePullRequest(pullRequestJson(number = 1, mergeStateStatus = "UNKNOWN"))
+            gitHub.enqueuePullRequest(pullRequestJson(number = 1, mergeStateStatus = "BLOCKED"))
+            refresh(one(1))
+
+            withTimeout(10.seconds) {
+                pullRequests.first { it.singleOrNull()?.mergeStateStatus == PullRequestMergeStateStatus.BLOCKED }
+            }
+        }
+
+    @Test
     fun `an unknown mergeable state is fetched again only three times`() =
         withStore(pullRequestJson(1, mergeable = "UNKNOWN")) {
             repeat(3) { gitHub.enqueueSearchResult(pullRequestJson(1, mergeable = "UNKNOWN")) }

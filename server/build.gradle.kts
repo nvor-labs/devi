@@ -82,6 +82,7 @@ apollo {
             schemaFile.set(file("src/main/graphql/schema.graphqls"))
         }
         @OptIn(ApolloExperimental::class) generateDataBuilders.set(true)
+        mapScalarToKotlinString("GitObjectID")
         mapScalarToKotlinString("URI")
         mapScalar(
             "DateTime",

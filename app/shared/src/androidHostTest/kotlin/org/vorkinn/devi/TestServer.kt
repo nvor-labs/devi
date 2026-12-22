@@ -19,6 +19,7 @@ import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
 import org.vorkinn.devi.notifications.NotificationService
@@ -77,6 +78,8 @@ fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
 fun pullRequest(number: Int, title: String) =
     PullRequest(
+        id = "PR_$number",
+        repo = "nvor-labs/devi",
         number = number,
         title = title,
         url = "https://github.com/nvor-labs/devi/pull/$number",
@@ -84,8 +87,10 @@ fun pullRequest(number: Int, title: String) =
         state = PullRequestState.OPEN,
         baseRefName = "main",
         headRefName = "feature/$number",
+        headRefOid = "0123456789abcdef0123456789abcdef01234567",
         statusCheckRollupState = null,
         mergeableState = PullRequestMergeableState.MERGEABLE,
+        mergeStateStatus = PullRequestMergeStateStatus.CLEAN,
         autoMergeRequestEnabledAt = null,
         viewerCanEnableAutoMerge = false,
         updatedAt = Instant.parse("2026-01-02T03:04:05Z"),

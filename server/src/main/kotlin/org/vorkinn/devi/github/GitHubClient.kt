@@ -5,6 +5,7 @@ import com.apollographql.apollo.exception.ApolloGraphQLException
 import org.vorkinn.devi.github.graphql.GetOpenPullRequestsQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.fragment.PullRequestFields
+import org.vorkinn.devi.github.graphql.type.MergeStateStatus
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 import org.vorkinn.devi.github.graphql.type.StatusState
@@ -57,6 +58,8 @@ class GitHubClient(private val apolloClient: ApolloClient) {
 
 internal fun PullRequestFields.toPullRequest() =
     PullRequest(
+        id,
+        repo = repository.nameWithOwner,
         number,
         title,
         url,
@@ -70,6 +73,7 @@ internal fun PullRequestFields.toPullRequest() =
             },
         baseRefName,
         headRefName,
+        headRefOid,
         statusCheckRollupState =
             when (statusCheckRollup?.state) {
                 StatusState.EXPECTED -> PullRequestCheckState.EXPECTED
@@ -87,7 +91,22 @@ internal fun PullRequestFields.toPullRequest() =
                 MergeableState.UNKNOWN -> PullRequestMergeableState.UNKNOWN
                 MergeableState.UNKNOWN__ -> PullRequestMergeableState.UNKNOWN
             },
+        mergeStateStatus = mergeStateStatus.toPullRequestMergeStateStatus(),
         autoMergeRequestEnabledAt = autoMergeRequest?.enabledAt,
         viewerCanEnableAutoMerge,
         updatedAt,
     )
+
+@Suppress("DEPRECATION") // DRAFT is deprecated, but a `when` over every value still has to name it.
+private fun MergeStateStatus.toPullRequestMergeStateStatus() =
+    when (this) {
+        MergeStateStatus.BEHIND -> PullRequestMergeStateStatus.BEHIND
+        MergeStateStatus.BLOCKED -> PullRequestMergeStateStatus.BLOCKED
+        MergeStateStatus.CLEAN -> PullRequestMergeStateStatus.CLEAN
+        MergeStateStatus.DIRTY -> PullRequestMergeStateStatus.DIRTY
+        MergeStateStatus.DRAFT -> PullRequestMergeStateStatus.DRAFT
+        MergeStateStatus.HAS_HOOKS -> PullRequestMergeStateStatus.HAS_HOOKS
+        MergeStateStatus.UNKNOWN -> PullRequestMergeStateStatus.UNKNOWN
+        MergeStateStatus.UNSTABLE -> PullRequestMergeStateStatus.UNSTABLE
+        MergeStateStatus.UNKNOWN__ -> PullRequestMergeStateStatus.UNKNOWN
+    }

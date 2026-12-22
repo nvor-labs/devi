@@ -25,6 +25,8 @@ class GitHubServiceImplTest {
     fun `client receives current pull requests and then updates`() = testApplication {
         val open =
             PullRequest(
+                id = "PR_1",
+                repo = "nvor-labs/devi",
                 number = 1,
                 title = "Add webhooks",
                 url = "https://github.com/nvor-labs/devi/pull/1",
@@ -32,8 +34,10 @@ class GitHubServiceImplTest {
                 state = PullRequestState.OPEN,
                 baseRefName = "main",
                 headRefName = "feature/add-webhooks",
+                headRefOid = "0123456789abcdef0123456789abcdef01234567",
                 statusCheckRollupState = PullRequestCheckState.PENDING,
                 mergeableState = PullRequestMergeableState.MERGEABLE,
+                mergeStateStatus = PullRequestMergeStateStatus.BLOCKED,
                 autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z"),
                 viewerCanEnableAutoMerge = true,
                 updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
