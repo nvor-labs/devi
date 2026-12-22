@@ -98,7 +98,8 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
   it's ready to merge, and when a running container's healthcheck starts to fail. That uses the service account key at
   `secret/devi/firebase`, field `service_account_base64`. A container's comes up to a minute late, as its host reports
-  each minute, and not at all while Devi is down.
+  each minute, and not at all while Devi is down. Once a pull request is merged or closed, what was said about it
+  leaves the app's list and the phone, within 15 minutes if GitHub's webhook didn't arrive.
 - **Notifications from other apps:** any container on nikolai-server can send one. It comes to the phone, and the server
   keeps the latest 100, of every kind, on the `data` volume for the app to list behind its bell. The endpoint takes
   [ntfy's format](https://docs.ntfy.sh/publish/), of which it uses the title, the message and the link:

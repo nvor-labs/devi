@@ -58,6 +58,7 @@ import org.vorkinn.devi.notifications.NotificationCentre
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
 import org.vorkinn.devi.notifications.RateLimit
+import org.vorkinn.devi.notifications.Subject
 import org.vorkinn.devi.notifications.notify
 import org.vorkinn.devi.releases.ReleaseClient
 import org.vorkinn.devi.releases.ReleaseService
@@ -111,8 +112,19 @@ fun Application.module(
     val installations = Installations(installationsFile)
     // Without a key, as when running locally, nothing is sent.
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
-    val centre = NotificationCentre(notificationsFile, push = { sender?.send(it) })
-    val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = centre::send)
+    val centre = NotificationCentre(notificationsFile, dismiss = { sender?.dismiss(it) }, push = { sender?.send(it) })
+    val store =
+        PullRequestStore(
+            gitHubClient,
+            refreshInterval,
+            coalesceDelay,
+            notify = centre::send,
+            alerted = {
+                centre.notifications.value.mapNotNull { (it.notification.subject as? Subject.PullRequest)?.url }
+            },
+            // Nothing is left to do about one which is merged or closed.
+            closed = { pr -> centre.clear { it is Subject.PullRequest && pr.isAt(it.url) } },
+        )
     val releases = ReleaseStore(releaseClient, refreshInterval, coalesceDelay)
     val devices = MutableStateFlow<List<Device>>(emptyList())
     val containers = MutableStateFlow<List<Container>>(emptyList())

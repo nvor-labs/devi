@@ -20,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -35,8 +36,8 @@ private const val MAX_DATA_BYTES = 4000
 private const val MAX_TITLE_LENGTH = 200
 
 /**
- * Sends notifications to every installation through Firebase Cloud Messaging, one after another, apart from whoever
- * asks for them.
+ * Sends notifications to every installation through Firebase Cloud Messaging, and dismissals of them, one after
+ * another, apart from whoever asks for them.
  *
  * @param serviceAccount the JSON key of a Google service account which may send messages, in base64
  */
@@ -45,14 +46,22 @@ class FcmSender(
     private val installations: Installations,
     private val url: String = "https://fcm.googleapis.com",
 ) {
+    /** @param dismissed whether the phones are to take down what they show of it, rather than to show it */
+    private class Message(val notification: SentNotification, val dismissed: Boolean)
+
     private val log = LoggerFactory.getLogger(FcmSender::class.java)
-    private val queue = Channel<SentNotification>(Channel.UNLIMITED)
+    private val queue = Channel<Message>(Channel.UNLIMITED)
     private val credentials =
         ServiceAccountCredentials.fromStream(Base64.getDecoder().decode(serviceAccount.trim()).inputStream())
             .createScoped(SCOPE) as ServiceAccountCredentials
 
     fun send(notification: SentNotification) {
-        queue.trySend(notification)
+        queue.trySend(Message(notification, dismissed = false))
+    }
+
+    /** Has the phones take down what they show of it. */
+    fun dismiss(notification: SentNotification) {
+        queue.trySend(Message(notification, dismissed = true))
     }
 
     suspend fun run() {
@@ -60,14 +69,14 @@ class FcmSender(
                 install(HttpTimeout) { requestTimeoutMillis = REQUEST_TIMEOUT.inWholeMilliseconds }
             }
             .use { client ->
-                for (notification in queue) {
-                    installations.all().forEach { id -> send(client, id, notification) }
+                for (message in queue) {
+                    installations.all().forEach { id -> send(client, id, message) }
                 }
             }
     }
 
     @Suppress("TooGenericExceptionCaught") // Nothing may end the loop which sends the rest.
-    private suspend fun send(client: HttpClient, id: String, notification: SentNotification) {
+    private suspend fun send(client: HttpClient, id: String, message: Message) {
         try {
             val token =
                 withContext(Dispatchers.IO) {
@@ -78,7 +87,7 @@ class FcmSender(
                 client.post("$url/v1/projects/${credentials.projectId}/messages:send") {
                     bearerAuth(token)
                     contentType(ContentType.Application.Json)
-                    setBody(message(id, notification))
+                    setBody(body(id, message))
                 }
             if (!response.status.isSuccess()) failed(response, id)
         } catch (e: Exception) {
@@ -99,12 +108,13 @@ class FcmSender(
         }
     }
 
-    /** A data message, so that the app builds the notification itself. */
-    private fun message(id: String, notification: SentNotification) = buildJsonObject {
+    /** A data message, so that the app builds the notification itself, or takes it down. */
+    private fun body(id: String, message: Message) = buildJsonObject {
         putJsonObject("message") {
             put("fid", id)
-            putJsonObject("android") { put("priority", "HIGH") }
-            put("data", data(notification))
+            // A dismissal shows nothing, and FCM lowers the priority of an app whose high priority messages don't.
+            putJsonObject("android") { put("priority", if (message.dismissed) "NORMAL" else "HIGH") }
+            put("data", if (message.dismissed) dismissal(message.notification) else data(message.notification))
         }
     }
         .toString()
@@ -131,6 +141,17 @@ private fun JsonObject.fits() = toString().toByteArray().size <= MAX_DATA_BYTES
 private fun data(sent: SentNotification, title: String, body: String) = buildJsonObject {
     put("title", title)
     put("body", body)
+    subject(sent)
+}
+
+/** Without a title or a text, so a version of the app from before dismissals shows nothing for it. */
+private fun dismissal(sent: SentNotification) = buildJsonObject {
+    put("dismissed", "true")
+    subject(sent)
+}
+
+/** What it's about, by which the app tells which of its notifications it is. */
+private fun JsonObjectBuilder.subject(sent: SentNotification) {
     when (val subject = sent.notification.subject) {
         is Subject.PullRequest -> put("url", subject.url)
         is Subject.Container -> {

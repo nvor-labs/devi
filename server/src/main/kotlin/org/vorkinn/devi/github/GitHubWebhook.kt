@@ -25,7 +25,20 @@ sealed interface Change {
     /** The whole list of open pull requests. */
     data object All : Change
 
-    data class One(val owner: String, val repo: String, val number: Int) : Change
+    data class One(val owner: String, val repo: String, val number: Int) : Change {
+        /** Whether [url] is this pull request's. GitHub takes names however they're capitalised. */
+        fun isAt(url: String): Boolean = url.endsWith("/$owner/$repo/pull/$number", ignoreCase = true)
+
+        companion object {
+            private val URL = Regex("https://github\\.com/([^/]+)/([^/]+)/pull/(\\d+)")
+
+            /** The pull request at [url], or null if that's something else's. */
+            fun of(url: String): One? =
+                URL.matchEntire(url)?.destructured?.let { (owner, repo, number) ->
+                    number.toIntOrNull()?.let { One(owner, repo, it) }
+                }
+        }
+    }
 }
 
 /**
