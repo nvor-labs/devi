@@ -7,6 +7,7 @@ import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.MockServerHandler
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.io.encoding.Base64
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
@@ -35,6 +36,10 @@ class FakeGitHub : AutoCloseable {
 
     /** By the workflow's file, such as `nvor-labs/devi/deploy.yml`, the newest first. */
     private val runs = ConcurrentHashMap<String, List<JsonObject>>()
+    /** By the run's ID. */
+    private val jobs = ConcurrentHashMap<String, List<JsonObject>>()
+    /** The workflow files as of any commit, by the repository and the file's name. */
+    private val files = ConcurrentHashMap<String, String>()
     private val waiting = ConcurrentHashMap.newKeySet<String>()
 
     private val server =
@@ -53,6 +58,14 @@ class FakeGitHub : AutoCloseable {
 
     fun runs(repo: String, file: String, vararg newestFirst: JsonObject) {
         runs["$repo/$file"] = newestFirst.toList()
+    }
+
+    fun jobs(run: Long, vararg listed: JsonObject) {
+        jobs["$run"] = listed.toList()
+    }
+
+    fun file(repo: String, file: String, text: String) {
+        files["$repo/$file"] = text
     }
 
     /** Has a run wait for someone to approve it, or no longer. */
@@ -78,9 +91,13 @@ class FakeGitHub : AutoCloseable {
         }
         val run = Regex("/actions/runs/(\\d+)/pending_deployments").find(path)?.groupValues?.get(1)
         val file = Regex("/repos/(.+)/actions/workflows/(.+)/runs").find(path)?.destructured
+        val jobsOf = Regex("/actions/runs/(\\d+)/jobs").find(path)?.groupValues?.get(1)
+        val content = Regex("/repos/(.+)/contents/.github/workflows/(.+)").find(path)?.destructured
         return when {
             path == "/graphql" -> json(query(Json.parseToJsonElement(body).jsonObject))
             run != null -> json(if (run in waiting) """[{ "environment": { "name": "approve-prod" } }]""" else "[]")
+            jobsOf != null -> json("""{ "jobs": ${JsonArray(jobs[jobsOf].orEmpty())} }""")
+            content != null -> content(files["${content.component1()}/${content.component2()}"])
             file != null -> runs(file.component1(), file.component2(), request.path)
             request.method == "POST" -> json("{}")
             else -> refusal(404, "Not Found")
@@ -92,6 +109,13 @@ class FakeGitHub : AutoCloseable {
         val some = if ("status=success" in path) all.filter { it["conclusion"] == JsonPrimitive("success") } else all
         val limit = Regex("per_page=(\\d+)").find(path)!!.groupValues[1].toInt()
         return json("""{ "total_count": ${some.size}, "workflow_runs": ${JsonArray(some.take(limit))} }""")
+    }
+
+    /** GitHub breaks it into lines. */
+    private fun content(text: String?): MockResponse {
+        if (text == null) return refusal(404, "Not Found")
+        val content = JsonPrimitive(Base64.Mime.encode(text.encodeToByteArray()))
+        return json("""{ "encoding": "base64", "content": $content }""")
     }
 
     private fun query(request: JsonObject): String {
@@ -181,6 +205,7 @@ fun runJson(
     put("name", title)
     put("display_title", title)
     put("head_branch", branch)
+    put("head_sha", "sha-$id")
     put("event", event)
     put("html_url", "https://github.com/$SERVER_REPO/actions/runs/$id")
     put("status", status)
@@ -188,4 +213,14 @@ fun runJson(
     put("created_at", "2026-01-01T00:00:00Z")
     put("run_started_at", startedAt)
     put("updated_at", finishedAt)
+}
+
+/** A job as GitHub's API lists it. One without a [conclusion] hasn't finished. */
+fun jobJson(name: String, conclusion: String? = "success", status: String = "in_progress") = buildJsonObject {
+    put("name", name)
+    put("html_url", "https://github.com/$SERVER_REPO/actions/runs/1/job/$name")
+    put("status", if (conclusion == null) status else "completed")
+    put("conclusion", conclusion)
+    put("started_at", "2026-01-02T03:04:05Z")
+    put("completed_at", if (conclusion == null) null else "2026-01-02T03:05:05Z")
 }

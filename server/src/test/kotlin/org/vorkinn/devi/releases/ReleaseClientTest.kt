@@ -171,6 +171,52 @@ class ReleaseClientTest {
     }
 
     @Test
+    fun `a run's jobs go by its workflow as of its commit`() = runBlocking {
+        gitHub.file(SERVER_REPO, "release.yml", MAX_MIX_RELEASE)
+        gitHub.file(SERVER_REPO, "bundle.yml", MAX_MIX_BUNDLE)
+        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Release", conclusion = null))
+        gitHub.jobs(run = 1, jobJson("check"), jobJson("bundle / artefacts", conclusion = null))
+
+        val jobs = jobs(gitHub.client())
+
+        assertEquals(
+            listOf("check", "bundle / artefacts", "wizard", "bundle / bundle", "publish"),
+            jobs.map { it.name },
+        )
+        val folder = "GET /repos/$SERVER_REPO/contents/.github/workflows"
+        assertEquals(
+            listOf("$folder/release.yml?ref=sha-1", "$folder/bundle.yml?ref=sha-1"),
+            gitHub.requests.filter { "/contents/" in it },
+        )
+    }
+
+    @Test
+    fun `what can't change is read only once`() = runBlocking {
+        gitHub.file(SERVER_REPO, "release.yml", "jobs: { check: {} }")
+        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Release", conclusion = null))
+        val client = gitHub.client()
+        fun reads(of: String) = gitHub.requests.count { of in it }
+
+        repeat(2) { jobs(client) }
+        assertEquals(1 to 2, reads("/contents/") to reads("/jobs"))
+
+        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Release"))
+        repeat(2) { jobs(client) }
+        assertEquals(1 to 3, reads("/contents/") to reads("/jobs"))
+
+        // Someone has run it again.
+        gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Release", finishedAt = "2026-01-02T05:00:00Z"))
+        jobs(client)
+        assertEquals(4, reads("/jobs"))
+    }
+
+    private suspend fun jobs(client: ReleaseClient): List<Job> {
+        gitHub.repositories.putIfAbsent(SERVER_REPO, repositoryJson())
+        val repository = client.getRepositories().single()
+        return client.getJobs(repository, client.getRuns(repository).single())
+    }
+
+    @Test
     fun `a release is of the commit it was asked for`() = runBlocking {
         gitHub.client().publishRelease(SERVER_REPO, "v1.2.0", commit = "head", beta = false)
 

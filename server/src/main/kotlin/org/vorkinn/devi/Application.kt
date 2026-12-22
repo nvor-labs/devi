@@ -140,7 +140,7 @@ fun Application.module(
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
                 registerService<ReleaseService> {
-                    ReleaseServiceImpl(releases.projects, releaseClient, releases::refresh)
+                    ReleaseServiceImpl(releases.projects, releases.jobs, releaseClient, releases::refresh)
                 }
                 registerService<DeviceService> {
                     DeviceServiceImpl(devices, tablets?.let { it::screenshot }, tablets?.let { it::checkForUpdate })

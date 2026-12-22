@@ -20,19 +20,18 @@ import org.slf4j.LoggerFactory
  * [runChanged] is told of. Only [run] writes them, one read at a time, so an older answer never replaces a newer one.
  *
  * @param coalesceDelay how long to collect changes before reading, as one release sends many events
- * @param pollInterval how often to read a project with an unfinished run. GitHub sends an event for when a run starts
- *   and finishes, but none for when it starts waiting for approval or has got it.
+ * @param retryInterval how long to wait before trying again to read them all for the first time
  */
 class ReleaseStore(
     private val gitHub: ReleaseClient,
     private val refreshInterval: Duration = 15.minutes,
     private val coalesceDelay: Duration = 1.seconds,
-    private val pollInterval: Duration = 30.seconds,
+    private val retryInterval: Duration = 30.seconds,
 ) {
     /** To read [repo] again, or everything if it's null. */
     private data class Request(val repo: String?)
 
-    private class Known(val repository: Repository, val runs: List<Run>) {
+    private class Known(val repository: Repository, val runs: List<Run>, val jobs: Map<Long, List<Job>>) {
         val project = repository.toProject(runs)
     }
 
@@ -45,14 +44,21 @@ class ReleaseStore(
     val projects: Flow<List<Project>> =
         known.filterNotNull().map { known -> known.values.map { it.project } }.distinctUntilChanged()
 
+    /** The jobs of the projects' runs, by the runs' IDs. */
+    val jobs: Flow<Map<Long, List<Job>>> =
+        known
+            .filterNotNull()
+            .map { known -> buildMap { known.values.forEach { putAll(it.jobs) } } }
+            .distinctUntilChanged()
+
     fun refresh(repo: String) {
         queue.trySend(Request(repo))
     }
 
-    /** Refreshes [repo] if the workflow in [file] is one of its release workflows. */
-    fun runChanged(repo: String, file: String) {
+    /** Refreshes [repo] if [workflow] is the file or the name of one of its release workflows. */
+    fun runChanged(repo: String, workflow: String) {
         val workflows = known.value?.get(repo)?.repository?.workflows.orEmpty()
-        if (workflows.any { it.file == file }) refresh(repo)
+        if (workflows.any { it.file == workflow || it.name == workflow }) refresh(repo)
     }
 
     suspend fun run(): Unit = coroutineScope {
@@ -65,15 +71,9 @@ class ReleaseStore(
         }
         launch {
             while (true) {
-                delay(pollInterval)
-                val known = known.value
-                if (known == null) {
-                    queue.send(ALL)
-                } else {
-                    known.values
-                        .filter { it.runs.any { run -> !run.isFinished } }
-                        .forEach { refresh(it.repository.repo) }
-                }
+                delay(retryInterval)
+                if (known.value != null) break
+                queue.send(ALL)
             }
         }
         for (first in queue) {
@@ -113,7 +113,26 @@ class ReleaseStore(
                 log.error("Couldn't read the runs of {}, keeping those there were", repo, e)
                 known.value?.get(repo)?.runs.orEmpty()
             }
-        return Known(this, runs)
+        return Known(this, runs, jobs(runs))
+    }
+
+    /** Those of the [runs] which show. A failure to read a run's leaves those there were. */
+    private suspend fun Repository.jobs(runs: List<Run>): Map<Long, List<Job>> {
+        val shown = toProject(runs).runs.map { it.id }.toSet()
+        val before = known.value?.get(repo)?.jobs.orEmpty()
+        return buildMap {
+            runs
+                .filter { it.shown.id in shown }
+                .forEach { run ->
+                    val id = run.shown.id
+                    try {
+                        put(id, gitHub.getJobs(this@jobs, run))
+                    } catch (e: ApolloException) {
+                        log.error("Couldn't read the jobs of run {} of {}, keeping those there were", id, repo, e)
+                        before[id]?.let { put(id, it) }
+                    }
+                }
+        }
     }
 
     private companion object {

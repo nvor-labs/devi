@@ -77,14 +77,14 @@ fun List<WorkflowFile>.promoteWorkflow(): PromoteWorkflow? {
 }
 
 /** YAML 1.2, as GitHub reads it, in which `on` is a word and not a boolean. Null if [text] isn't that. */
-private fun parseYaml(text: String): Any? =
+internal fun parseYaml(text: String): Any? =
     try {
         Load(LoadSettings.builder().build()).loadFromString(text)
     } catch (ignored: YamlEngineException) {
         null
     }
 
-private fun Map<*, *>.map(key: String) = (get(key) as? Map<*, *>).orEmpty()
+internal fun Map<*, *>.map(key: String) = (get(key) as? Map<*, *>).orEmpty()
 
 private fun environment(job: Any?): String? {
     val environment = (job as? Map<*, *>)?.get("environment")

@@ -5,6 +5,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
+import org.vorkinn.devi.releases.Job
 import org.vorkinn.devi.releases.NextVersion
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.Promotion
@@ -72,4 +73,23 @@ fun noStarts() =
         CoroutineScope(EmptyCoroutineContext),
         release = { _, _, _ -> error("No release expected") },
         promote = { _, _ -> error("No promotion expected") },
+    )
+
+/** @param took how long it took, or null if it's still at it after five minutes */
+internal fun job(
+    name: String,
+    state: RunState? = RunState.PASSED,
+    needs: List<Int> = emptyList(),
+    took: Duration? = 1.minutes,
+    url: String? = "https://github.com/jobs/$name",
+) =
+    Job(
+        name = name,
+        state = state,
+        needs = needs,
+        url = url,
+        startedAt = START - 5.minutes,
+        finishedAt = took?.let { START - 5.minutes + it },
+        variants = 1,
+        finishedVariants = if (took == null) 0 else 1,
     )

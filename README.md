@@ -79,14 +79,16 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   rather than GitHub's docs. The Releases tab needs read and write access to actions, to show runs and start promotions.
 - **Webhooks:** the GitHub App sends them to `https://devi.vorkinn.org/webhooks/github`, and the server refetches what
   changed. It needs these events: Pull request, Pull request review, Pull request review comment, Pull request review
-  thread, Issue comment, Check run, Check suite, Status, Push, Workflow run and Release. The server also fetches every
-  open pull request and project each 15 minutes, for any delivery it missed. To run the endpoint locally, set
+  thread, Issue comment, Check run, Check suite, Status, Push, Workflow run, Workflow job and Release. The server also
+  fetches every open pull request and project each 15 minutes, for any delivery it missed. Without Workflow job, that's
+  also how late the jobs of a run are, and its wait for approval. To run the endpoint locally, set
   `GITHUB_WEBHOOK_SECRET`.
 - **Releases:** the Releases tab shows the workflows whose file has the comment line `# dashboard: release`, as the
   GitHub dashboard does. In a repository which marks none, those named after a release, promotion or deployment count.
   Devi makes a release by publishing one on GitHub, whose tag starts the project's workflow. It promotes one by running
   `promote.yml` with the version as its input `tag`, or `beta` where a stable release is made from a beta. Approving a
-  promotion is done on GitHub.
+  promotion is done on GitHub. A run folds out into its jobs. GitHub's API doesn't say which of them need which, so the
+  server reads that from the workflow's file, and from those it calls in the same repository, as of the run's commit.
 - **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
   bring the previous container back by itself.
