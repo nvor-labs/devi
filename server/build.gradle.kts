@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.ktor)
     alias(libs.plugins.apollo)
+    id("devi.kotlin.common")
 }
 
 group = "org.vorkinn.devi"
