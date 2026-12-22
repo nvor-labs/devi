@@ -1,0 +1,77 @@
+package org.vorkinn.devi
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlin.time.Instant
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerHealth
+import org.vorkinn.devi.containers.ContainerStatus
+
+@Composable
+fun ContainerCard(container: Container, now: Instant, modifier: Modifier = Modifier) {
+    // Read out as one, as a card which can be tapped is.
+    Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val origin = listOfNotNull(container.project, container.since(now))
+            if (origin.isNotEmpty()) {
+                Text(
+                    origin.joinToString(" · "),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(
+                container.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                val outdated = container.isOutdated(now)
+                ContainerDot(container, outdated)
+                if (outdated) Badge(container.reportedAt.lastSeen(now))
+                ContainerBadges(container)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContainerDot(container: Container, outdated: Boolean) {
+    val running = container.status == ContainerStatus.RUNNING
+    when {
+        outdated -> StatusDot(NEUTRAL_COLOR, "Out of date")
+        container.needsALook -> StatusDot(BAD_COLOR, "Needs a look")
+        running && container.health == ContainerHealth.STARTING -> StatusDot(WARNING_COLOR, "Starting")
+        running -> StatusDot(GOOD_COLOR, "OK")
+        else -> StatusDot(NEUTRAL_COLOR, "Not running")
+    }
+}
+
+@Composable
+private fun ContainerBadges(container: Container) {
+    val running = container.status == ContainerStatus.RUNNING
+    FlaggedBadge(container.statusInWords(), flagged = container.needsALook && !running)
+    if (running) container.health?.let { FlaggedBadge(it.inWords(), flagged = container.needsALook) }
+}
+
+@Composable
+private fun FlaggedBadge(text: String, flagged: Boolean) {
+    if (flagged) AlertBadge(text, severe = true) else Badge(text)
+}

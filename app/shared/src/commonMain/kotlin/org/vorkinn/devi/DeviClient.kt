@@ -17,6 +17,8 @@ import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
@@ -49,6 +51,9 @@ class DeviClient(
 
     /** The tablets of every environment, for as long as this is collected. */
     fun devices(): Flow<List<Device>> = following { withService<DeviceService>().devices() }
+
+    /** The containers on every environment's host, for as long as this is collected. */
+    fun containers(): Flow<List<Container>> = following { withService<ContainerService>().containers() }
 
     /**
      * What [subscribe] returns, over a connection of its own. A connection which fails or ends is replaced by a new

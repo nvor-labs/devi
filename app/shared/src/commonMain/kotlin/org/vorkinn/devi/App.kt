@@ -19,7 +19,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.async
-import org.vorkinn.devi.devices.Device
+import kotlinx.coroutines.flow.Flow
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.github.PullRequest
 
@@ -30,7 +30,8 @@ fun App(client: DeviClient) {
     val prs by prsFlow.collectAsStateWithLifecycle<List<PullRequest>?>(initialValue = null)
     var openPrId by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(AppTab.PULL_REQUESTS) }
-    val devices by rememberDevices(client, follow = tab == AppTab.DEVICES)
+    val devices by rememberFollowed(client, follow = tab == AppTab.DEVICES) { devices() }
+    val containers by rememberFollowed(client, follow = tab == AppTab.DEVICES) { containers() }
     var openDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
     var environment by rememberSaveable { mutableStateOf(DeviceEnvironment.PRODUCTION) }
     // Keeps each list's scroll position while something else shows.
@@ -74,6 +75,7 @@ fun App(client: DeviClient) {
                         AppTab.DEVICES ->
                             DeviceList(
                                 devices,
+                                containers,
                                 environment,
                                 onEnvironmentChange = { environment = it },
                                 onOpen = { openDeviceId = it },
@@ -85,13 +87,17 @@ fun App(client: DeviClient) {
 }
 
 /**
- * The server's tablets, null until the first list arrives. Without [follow] they stay as they were last known, so that
- * there is something to come back to and no connection meanwhile.
+ * What the server last sent of [list], null until the first one arrives. Without [follow] it stays as it was last
+ * known, so that there is something to come back to and no connection meanwhile.
  */
 @Composable
-private fun rememberDevices(client: DeviClient, follow: Boolean): State<List<Device>?> {
+private fun <T> rememberFollowed(
+    client: DeviClient,
+    follow: Boolean,
+    list: DeviClient.() -> Flow<List<T>>,
+): State<List<T>?> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState<List<Device>?>(null, client, follow, lifecycle) {
-        if (follow) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.devices().collect { value = it } }
+    return produceState<List<T>?>(null, client, follow, lifecycle) {
+        if (follow) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.list().collect { value = it } }
     }
 }
