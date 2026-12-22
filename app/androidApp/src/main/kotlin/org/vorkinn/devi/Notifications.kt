@@ -18,6 +18,13 @@ import androidx.core.net.toUri
  */
 private class Subject(val channel: Pair<String, String>, val tag: String, val open: Intent)
 
+/** Takes a data message from the server: a notification to show, or what one to take down is about. */
+internal fun onMessage(context: Context, data: Map<String, String>) {
+    if (data["dismissed"] == null) return showNotification(context, data)
+    val subject = subject(context, data) ?: return
+    context.getSystemService(NotificationManager::class.java).cancel(subject.tag, 0)
+}
+
 /** Shows a data message from the server: its title, its text, and what it's about to open when tapped. */
 internal fun showNotification(context: Context, data: Map<String, String>) {
     val title = data["title"]

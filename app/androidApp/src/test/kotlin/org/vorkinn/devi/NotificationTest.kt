@@ -3,10 +3,12 @@ package org.vorkinn.devi
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import com.google.firebase.messaging.RemoteMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -128,6 +130,65 @@ class NotificationTest {
     fun `a message without the fields, or with a link which isn't a web page, shows nothing`() {
         showNotification(context, emptyMap())
         showNotification(context, message("Checks failed", "file:///etc/hosts"))
+
+        assertEquals(0, shown().size)
+    }
+
+    /** What the server sends to have the notification which [message] showed taken down. */
+    private fun dismissal(message: Map<String, String>) = message - "title" - "body" + ("dismissed" to "true")
+
+    private fun texts() = shown().map { it.extras.getString(Notification.EXTRA_TEXT) }.toSet()
+
+    @Test
+    fun `a dismissal takes down the pull request's notification, and no other`() {
+        onMessage(context, message("Checks failed"))
+        onMessage(context, message("Ready to merge", "https://github.com/nvor-labs/devi/pull/2"))
+
+        onMessage(context, dismissal(message("Checks failed")))
+
+        assertEquals("Ready to merge", shown().single().extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun `a dismissal takes down a container's, and one of a sender's`() {
+        onMessage(context, containerMessage("caddy"))
+        onMessage(context, containerMessage("sonarr"))
+        onMessage(context, senderMessage("1"))
+        onMessage(context, senderMessage("2") + ("body" to "Still full"))
+
+        onMessage(context, dismissal(containerMessage("caddy")))
+        onMessage(context, dismissal(senderMessage("1")))
+
+        assertEquals(setOf("sonarr on nikolai-server", "Still full"), texts())
+    }
+
+    @Test
+    fun `a dismissal of what isn't shown, or of nothing this version knows, does nothing`() {
+        onMessage(context, message("Checks failed"))
+
+        onMessage(context, dismissal(message("Checks failed", "https://github.com/nvor-labs/devi/pull/2")))
+        onMessage(context, mapOf("dismissed" to "true"))
+        onMessage(context, mapOf("dismissed" to "true", "title" to "Something new", "body" to "From a later server"))
+
+        assertEquals(setOf("devi#1: Add webhooks"), texts())
+    }
+
+    @Test
+    fun `a version from before dismissals shows nothing for one`() {
+        showNotification(context, dismissal(message("Checks failed")))
+
+        assertEquals(0, shown().size)
+    }
+
+    @Test
+    fun `the service shows and takes down what Firebase hands it`() {
+        val service = Robolectric.setupService(DeviMessagingService::class.java)
+        fun received(data: Map<String, String>) =
+            service.onMessageReceived(RemoteMessage.Builder("devi").setData(data).build())
+
+        received(message("Checks failed"))
+        assertEquals(1, shown().size)
+        received(dismissal(message("Checks failed")))
 
         assertEquals(0, shown().size)
     }

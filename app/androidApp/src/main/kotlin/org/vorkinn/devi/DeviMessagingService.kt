@@ -15,7 +15,7 @@ class DeviMessagingService : FirebaseMessagingService() {
         registered.value = installationId
     }
 
-    override fun onMessageReceived(message: RemoteMessage) = showNotification(this, message.data)
+    override fun onMessageReceived(message: RemoteMessage) = onMessage(this, message.data)
 
     companion object {
         private val registered = MutableStateFlow<String?>(null)
