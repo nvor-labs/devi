@@ -26,6 +26,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.dropWhile
@@ -75,10 +76,13 @@ import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.hosts.TailscaleClient
 import org.vorkinn.devi.hosts.host
 import org.vorkinn.devi.hosts.tailscaleDeviceJson
+import org.vorkinn.devi.notifications.AnswerBroker
+import org.vorkinn.devi.notifications.AnswerResult
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.Notification
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.Subject
+import org.vorkinn.devi.notifications.TestAnswerBroker
 import org.vorkinn.devi.releases.FakeGitHub
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.SERVER_REPO
@@ -314,10 +318,8 @@ class ApplicationTest {
         assertEquals(setOf("phone"), Installations(file).all())
     }
 
-    /** Over real connections, as the test client has no ports. */
-    @Test
-    fun `what a sender posts reaches clients over RPC, and is only taken on a port of its own`() {
-        val identityProvider = TestIdentityProvider().also { opened += it }
+    /** Serves on a main port and one for senders, which it returns, over real connections. */
+    private fun serveOnTwoPorts(identityProvider: TestIdentityProvider, answerBroker: AnswerBroker? = null): List<Int> {
         val (mainPort, senderPort) = List(2) { ServerSocket(0) }.onEach { it.close() }.map { it.localPort }
         val server =
             embeddedServer(
@@ -338,10 +340,49 @@ class ApplicationTest {
                         oidcClientId = CLIENT_ID,
                         notifyPort = senderPort,
                         fcmServiceAccount = null,
+                        answerBroker = answerBroker,
                     )
                 }
                 .start()
         opened += AutoCloseable { server.stop(0, 0) }
+        return listOf(mainPort, senderPort)
+    }
+
+    @Test
+    fun `a question a sender posts is answered over RPC, once, and the answer waits on the broker`() {
+        val identityProvider = TestIdentityProvider().also { opened += it }
+        val (mainPort, senderPort) = serveOnTwoPorts(identityProvider, TestAnswerBroker.broker())
+        val client = HttpClient(CIO) { installKrpc { serialization { json() } } }.also { opened += it }
+
+        runBlocking {
+            val response =
+                client.post("http://127.0.0.1:$senderPort/notify/ci") {
+                    header("Choices", "Approve, Deny")
+                    setBody("Deploy?")
+                }
+            val id = Json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("id").jsonPrimitive.content
+            val rpcClient = client.rpc("ws://127.0.0.1:$mainPort/rpc") { bearerAuth(identityProvider.token()) }
+            val notifications = rpcClient.withService<NotificationService>()
+
+            assertEquals(AnswerResult.GONE, notifications.answer(id, "Later"))
+            assertEquals(AnswerResult.TAKEN, notifications.answer(id, "Deny"))
+            assertEquals(AnswerResult.ANSWERED_BEFORE, notifications.answer(id, "Approve"))
+
+            val kept = withTimeout(10.seconds) { notifications.notifications().first() }.single()
+            assertEquals(listOf("Approve", "Deny"), kept.notification.choices)
+            assertEquals("Deny", kept.answer?.choice)
+            val published = assertNotNull(TestAnswerBroker.retained("devi/notifications/$id/response"))
+            val payload = Json.parseToJsonElement(published.payloadAsBytes.decodeToString()).jsonObject
+            assertEquals(listOf(id, "Deny"), listOf("id", "choice").map { payload.getValue(it).jsonPrimitive.content })
+            assertEquals("${kept.answer?.answeredAt}", payload.getValue("answeredAt").jsonPrimitive.content)
+        }
+    }
+
+    /** Over real connections, as the test client has no ports. */
+    @Test
+    fun `what a sender posts reaches clients over RPC, and is only taken on a port of its own`() {
+        val identityProvider = TestIdentityProvider().also { opened += it }
+        val (mainPort, senderPort) = serveOnTwoPorts(identityProvider)
         val client = HttpClient(CIO) { installKrpc { serialization { json() } } }.also { opened += it }
 
         runBlocking {
