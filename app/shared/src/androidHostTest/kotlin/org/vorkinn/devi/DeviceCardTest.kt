@@ -235,7 +235,6 @@ class DeviceCardTest {
         compose.setContent {
             DeviceList(
                 devices.toList(),
-                containers = null,
                 DeviceEnvironment.PRODUCTION,
                 onEnvironmentChange = {},
                 clock = clock,

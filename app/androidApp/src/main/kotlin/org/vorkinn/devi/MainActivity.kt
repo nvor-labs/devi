@@ -1,6 +1,7 @@
 package org.vorkinn.devi
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,6 +29,7 @@ import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
+import org.vorkinn.devi.devices.DeviceEnvironment
 
 private const val ISSUER = "https://id.vorkinn.org"
 private const val CLIENT_ID = "e319f492-918e-4955-b597-f61f1eb845a8"
@@ -35,6 +37,9 @@ private const val CLIENT_ID = "e319f492-918e-4955-b597-f61f1eb845a8"
 class MainActivity : ComponentActivity() {
     private lateinit var authService: AuthorizationService
     private var authState by mutableStateOf<AuthState?>(null)
+
+    /** The environment whose containers to show, until the UI does. */
+    private var containersOf by mutableStateOf<DeviceEnvironment?>(null)
 
     private val loginLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -50,6 +55,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         authService = AuthorizationService(this)
+        // The intent stays the same when Android brings the activity back.
+        if (savedInstanceState == null) containersOf = intent.containersOf
 
         AuthorizationServiceConfiguration.fetchFromIssuer(ISSUER.toUri()) { config, _ ->
             loginLauncher.launch(authService.getAuthorizationRequestIntent(signInRequest(config!!)))
@@ -60,10 +67,15 @@ class MainActivity : ComponentActivity() {
                 Text("Logging in…")
             } else {
                 val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
-                App(client)
+                App(client, containersOf, onContainersShow = { containersOf = null })
                 Notifications(client)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.containersOf?.let { containersOf = it }
     }
 }
 

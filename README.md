@@ -76,11 +76,17 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Permissions:** the GitHub App needs read access to checks and commit statuses, and read and write access to pull
   requests and contents, which merging from the app uses. It should have read and write access to workflows too: without
   it GitHub is likely to refuse to merge a pull request which changes `.github/workflows`, going by others' reports
-  rather than GitHub's docs.
+  rather than GitHub's docs. The Releases tab needs read and write access to actions, to show runs and start promotions.
 - **Webhooks:** the GitHub App sends them to `https://devi.vorkinn.org/webhooks/github`, and the server refetches what
   changed. It needs these events: Pull request, Pull request review, Pull request review comment, Pull request review
-  thread, Issue comment, Check run, Check suite, Status and Push. The server also fetches every open pull request each 15 minutes, for any delivery it missed. To run
-  the endpoint locally, set `GITHUB_WEBHOOK_SECRET`.
+  thread, Issue comment, Check run, Check suite, Status, Push, Workflow run and Release. The server also fetches every
+  open pull request and project each 15 minutes, for any delivery it missed. To run the endpoint locally, set
+  `GITHUB_WEBHOOK_SECRET`.
+- **Releases:** the Releases tab shows the workflows whose file has the comment line `# dashboard: release`, as the
+  GitHub dashboard does. In a repository which marks none, those named after a release, promotion or deployment count.
+  Devi makes a release by publishing one on GitHub, whose tag starts the project's workflow. It promotes one by running
+  `promote.yml` with the version as its input `tag`, or `beta` where a stable release is made from a beta. Approving a
+  promotion is done on GitHub.
 - **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
   bring the previous container back by itself.
@@ -88,7 +94,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   tunnel, `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server`, also works, with the server on `localhost:8090`.
 - **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
-  it's ready to merge, using the service account key at `secret/devi/firebase`, field `service_account_base64`.
+  it's ready to merge, and when a running container's healthcheck starts to fail. That uses the service account key at
+  `secret/devi/firebase`, field `service_account_base64`. A container's comes up to a minute late, as its host reports
+  each minute, and not at all while Devi is down.
 - **Tablets:** the server follows them on the MQTT brokers which countdown-server publishes their reports to in dev and
   in production, as the user `devi`. The passwords are the ones countdown-server uses, at
   `secret/countdown/dev/mqtt-devi` and `secret/countdown/prod/mqtt-devi`. The server reaches the brokers over the
@@ -97,6 +105,12 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Containers:** on each of those hosts Telegraf publishes every container's state to the same broker each minute, and
   the server follows them over the same connection. A message lapses after five minutes, which is how a removed
   container leaves the list. The broker doesn't tell of that, so the server keeps the time itself while it's connected.
+- **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, and the phone has to be on the
+  tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
+  OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
+  and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.
+  To list them when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

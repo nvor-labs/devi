@@ -4,61 +4,50 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.github.PullRequest
 
+/**
+ * @param containersOf the environment whose containers to show instead of whatever shows now, or null to leave it
+ * @param onContainersShow called once they do
+ */
 @Composable
-fun App(client: DeviClient) {
+fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainersShow: () -> Unit = {}) {
+    val place = rememberPlace()
     val prsFlow = remember { client.pullRequests() }
     // Null until the first list arrives.
     val prs by prsFlow.collectAsStateWithLifecycle<List<PullRequest>?>(initialValue = null)
-    var openPrId by rememberSaveable { mutableStateOf<String?>(null) }
-    var tab by rememberSaveable { mutableStateOf(AppTab.PULL_REQUESTS) }
-    val devices by rememberFollowed(client, follow = tab == AppTab.DEVICES) { devices() }
-    val containers by rememberFollowed(client, follow = tab == AppTab.DEVICES) { containers() }
-    val projects by rememberFollowed(client, follow = tab == AppTab.RELEASES) { projects() }
-    var openDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
-    var environment by rememberSaveable { mutableStateOf(DeviceEnvironment.PRODUCTION) }
+    val devices by rememberFollowed(client, follow = place.tab == AppTab.DEVICES) { devices() }
+    val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
+    val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
+    val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
     // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
     // Leaving a screen mustn't cancel what the user has confirmed on it, so merges, releases and promotions run here.
     val confirmed = rememberCoroutineScope()
     val starts = remember { Starts(confirmed, client::release, client::promote) }
 
-    // A pull request which has been merged or closed leaves the list, as does a tablet which has been removed.
-    LaunchedEffect(prs, openPrId) {
-        if (prs?.none { it.id == openPrId } == true) openPrId = null
+    BackToTab(place, prs, devices)
+    val currentOnContainersShow by rememberUpdatedState(onContainersShow)
+    LaunchedEffect(containersOf) {
+        if (containersOf != null) {
+            place.showContainers(containersOf)
+            currentOnContainersShow()
+        }
     }
-    val openDevice = devices?.find { it.id == openDeviceId && it.environment == environment }
-    LaunchedEffect(devices, openDevice) {
-        if (devices != null && openDevice == null) openDeviceId = null
-    }
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = openPrId != null || openDeviceId != null,
-        onBackCompleted = {
-            openPrId = null
-            openDeviceId = null
-        },
-    )
 
-    val prId = openPrId
+    val prId = place.openPrId
     when {
         prId != null ->
             OpenPullRequest(
@@ -66,22 +55,25 @@ fun App(client: DeviClient) {
                 listEntry = prs?.find { it.id == prId },
                 fetch = client::pullRequestDetail,
                 onMerge = { id, headRefOid -> confirmed.async { client.merge(id, headRefOid) }.await() },
-                onBack = { openPrId = null },
+                onBack = place::backToTab,
             )
-        openDeviceId != null -> DeviceDetailScreen(openDevice, onBack = { openDeviceId = null })
+        place.openDeviceId != null -> DeviceDetailScreen(place.openDevice(devices), onBack = place::backToTab)
         else ->
-            AppTabs(tab, onSelect = { tab = it }) {
-                screens.SaveableStateProvider(tab) {
-                    when (tab) {
-                        AppTab.PULL_REQUESTS -> PullRequestList(prs.orEmpty(), onOpen = { openPrId = it })
+            AppTabs(place.tab, onSelect = { place.tab = it }) {
+                screens.SaveableStateProvider(place.tab) {
+                    val environment = place.environment
+                    val onEnvironmentChange = { chosen: DeviceEnvironment -> place.environment = chosen }
+                    when (place.tab) {
+                        AppTab.PULL_REQUESTS -> PullRequestList(prs.orEmpty(), onOpen = { place.openPrId = it })
                         AppTab.DEVICES ->
                             DeviceList(
                                 devices,
-                                containers,
                                 environment,
-                                onEnvironmentChange = { environment = it },
-                                onOpen = { openDeviceId = it },
+                                onEnvironmentChange,
+                                onOpen = { place.openDeviceId = it },
                             )
+                        AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange)
+                        AppTab.HOSTS -> HostList(hosts)
                         AppTab.RELEASES -> ReleaseList(projects, starts)
                     }
                 }

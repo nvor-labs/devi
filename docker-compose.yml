@@ -25,6 +25,9 @@ services:
       COUNTDOWN_PROD_MQTT_HOST: countdown-prod.tail7c722e.ts.net
       COUNTDOWN_PROD_MQTT_PORT: "1883"
       COUNTDOWN_PROD_MQTT_PASSWORD: ${DEVI_COUNTDOWN_PROD_MQTT_PASSWORD:?the password of devi on production's broker}
+      # The Tailscale OAuth client which the server lists the tailnet's machines with. It may only read them.
+      TAILSCALE_CLIENT_ID: ${DEVI_TAILSCALE_CLIENT_ID:?the ID of the Tailscale OAuth client}
+      TAILSCALE_CLIENT_SECRET: ${DEVI_TAILSCALE_CLIENT_SECRET:?the secret of the Tailscale OAuth client}
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,

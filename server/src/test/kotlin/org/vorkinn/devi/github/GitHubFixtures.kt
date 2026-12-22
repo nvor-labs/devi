@@ -1,7 +1,11 @@
 package org.vorkinn.devi.github
 
+import com.apollographql.mockserver.MockRequest
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
+
+fun MockRequest.header(name: String): String? =
+    headers.entries.singleOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
 fun MockServer.enqueueJson(body: String) =
     enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json").body(body.trimIndent()).build())

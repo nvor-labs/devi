@@ -5,10 +5,12 @@ import android.app.NotificationManager
 import android.content.Intent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.vorkinn.devi.devices.DeviceEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationTest {
@@ -18,6 +20,15 @@ class NotificationTest {
 
     private fun message(title: String, url: String = "https://github.com/nvor-labs/devi/pull/1") =
         mapOf("title" to title, "body" to "devi#1: Add webhooks", "url" to url)
+
+    private fun containerMessage(name: String) =
+        mapOf(
+            "title" to "Container unhealthy",
+            "body" to "$name on nikolai-server",
+            "environment" to "DEV",
+            "host" to "nikolai-server",
+            "container" to name,
+        )
 
     private fun shown() = shadowOf(manager).allNotifications
 
@@ -41,6 +52,33 @@ class NotificationTest {
         showNotification(context, message("Checks failed", "https://github.com/nvor-labs/devi/pull/2"))
 
         assertEquals(2, shown().size)
+    }
+
+    @Test
+    fun `shows which container is unhealthy, and opens the app on its environment when tapped`() {
+        showNotification(context, containerMessage("caddy"))
+
+        val notification = shown().single()
+        assertEquals("caddy on nikolai-server", notification.extras.getString(Notification.EXTRA_TEXT))
+        val opens = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(MainActivity::class.java.name, opens.component?.className)
+        assertEquals(DeviceEnvironment.DEV, opens.containersOf)
+        assertEquals("containers", manager.notificationChannels.single().id)
+    }
+
+    @Test
+    fun `each container has a notification of its own`() {
+        showNotification(context, containerMessage("caddy"))
+        showNotification(context, containerMessage("caddy"))
+        showNotification(context, containerMessage("sonarr"))
+
+        assertEquals(2, shown().size)
+    }
+
+    @Test
+    fun `only the intent of a container's notification asks for an environment this version knows`() {
+        assertNull(Intent(Intent.ACTION_MAIN).containersOf)
+        assertNull(containersIntent(context, "STAGING").containersOf)
     }
 
     @Test

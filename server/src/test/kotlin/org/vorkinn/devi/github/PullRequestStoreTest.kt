@@ -3,6 +3,7 @@ package org.vorkinn.devi.github
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -23,6 +24,8 @@ class PullRequestStoreTest {
     private val gitHub = MockServer()
 
     private fun one(number: Int) = Change.One("nvor-labs", "devi", number)
+
+    @AfterTest fun closeServer() = gitHub.close()
 
     @Test
     fun `the whole list is fetched at the start`() =

@@ -28,6 +28,14 @@ sealed interface Change {
     data class One(val owner: String, val repo: String, val number: Int) : Change
 }
 
+/**
+ * A repository whose releases have to be read again.
+ *
+ * @param workflow the file of the workflow which a run changed of, such as `release.yml`, or null if it's something
+ *   else
+ */
+data class ProjectChange(val repo: String, val workflow: String? = null)
+
 /** GitHub sends nothing larger. */
 private const val MAX_PAYLOAD_BYTES = 25 * 1024 * 1024
 
@@ -35,7 +43,7 @@ private const val MAX_PAYLOAD_BYTES = 25 * 1024 * 1024
  * Takes the GitHub App's webhook deliveries at /webhooks/github. They need no token, but must be signed with the
  * webhook's [secret].
  */
-fun Route.gitHubWebhook(secret: String, onChange: (Change) -> Unit) {
+fun Route.gitHubWebhook(secret: String, onChange: (Change) -> Unit, onProjectChange: (ProjectChange) -> Unit) {
     val key = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
 
     post("/webhooks/github") {
@@ -52,6 +60,7 @@ fun Route.gitHubWebhook(secret: String, onChange: (Change) -> Unit) {
             } ?: return@post call.respond(HttpStatusCode.BadRequest)
 
         changes(payload).forEach(onChange)
+        projectChange(payload)?.let(onProjectChange)
         call.respond(HttpStatusCode.Accepted)
     }
 }
@@ -66,7 +75,7 @@ private fun isSigned(body: ByteArray, signature: String?, key: SecretKeySpec): B
 
 /**
  * What the event in [payload] changed: the pull requests it names, or the whole list if it names none, as a push or a
- * commit status does.
+ * commit status does. A release or a workflow's run changes none.
  */
 @Suppress("ReturnCount") // Each early return is one kind of event.
 private fun changes(payload: JsonObject): List<Change> {
@@ -75,6 +84,8 @@ private fun changes(payload: JsonObject): List<Change> {
     val repo = repository.string("name") ?: return listOf(Change.All)
     // The list only has the organization's pull requests.
     if (!owner.equals("nvor-labs", ignoreCase = true)) return emptyList()
+    // What a run says about a pull request arrives as its checks.
+    if ("release" in payload || "workflow_run" in payload) return emptyList()
 
     fun one(pullRequest: JsonObject?) = pullRequest?.int("number")?.let { Change.One(owner, repo, it) }
 
@@ -89,6 +100,24 @@ private fun changes(payload: JsonObject): List<Change> {
     val check = payload.obj("check_run") ?: payload.obj("check_suite")
     val checked = (check?.get("pull_requests") as? JsonArray).orEmpty().mapNotNull { one(it as? JsonObject) }
     return checked.ifEmpty { listOf(Change.All) }
+}
+
+/** Null if the event in [payload] changed nothing about a project's releases. */
+private fun projectChange(payload: JsonObject): ProjectChange? {
+    val repository = payload.obj("repository")
+    val repo = repository?.string("full_name").orEmpty()
+    if (repository == null || !repo.startsWith("nvor-labs/", ignoreCase = true)) return null
+    val ref = payload.string("ref").orEmpty()
+    val run = payload.obj("workflow_run")
+    return when {
+        // Its path can end in a branch, as in `.github/workflows/release.yml@refs/heads/main`.
+        run != null -> ProjectChange(repo, run.string("path").orEmpty().substringBefore('@').substringAfterLast('/'))
+        "release" in payload -> ProjectChange(repo)
+        // There's something new to release, or a version has been taken.
+        ref == "refs/heads/${repository.string("default_branch")}" || ref.startsWith("refs/tags/") ->
+            ProjectChange(repo)
+        else -> null
+    }
 }
 
 private fun JsonObject.obj(name: String) = get(name) as? JsonObject

@@ -33,7 +33,6 @@ class DevicesTabTest {
     private val kitchen = tablet("Kitchen", id = "1").copy(receivedAt = Clock.System.now())
     private val workbench = tablet("Workbench", id = "2", environment = DeviceEnvironment.DEV)
     private val devices = MutableStateFlow(listOf(kitchen, workbench))
-    private val containers = MutableStateFlow(listOf(container("caddy")))
     private val subscribers = MutableStateFlow(0)
 
     /** Runs [block] with [App] showing the Devices tab, from a local server. */
@@ -41,7 +40,6 @@ class DevicesTabTest {
         withServer(
             MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))),
             devices = devices.countingSubscribers(),
-            containers = containers.countingSubscribers(),
         ) { url ->
             val client = DeviClient({ TOKEN }, url)
             compose.setContent { App(client) }
@@ -71,15 +69,6 @@ class DevicesTabTest {
     }
 
     @Test
-    fun `shows the containers too, and follows their updates`() = withDevicesTab {
-        waitFor("caddy")
-
-        containers.update { it + container("sonarr") }
-
-        waitFor("sonarr")
-    }
-
-    @Test
     fun `comes back to what it knew, and only follows while it shows`() = withDevicesTab {
         compose.onNodeWithText("Dev").performClick()
         compose.onNodeWithText("Workbench").assertIsDisplayed()
@@ -90,7 +79,7 @@ class DevicesTabTest {
 
         compose.onNodeWithText("Devices").performClick()
         compose.onNodeWithText("Workbench").assertIsDisplayed()
-        compose.waitUntil(10_000) { subscribers.value == 2 }
+        compose.waitUntil(10_000) { subscribers.value == 1 }
     }
 
     @Test
