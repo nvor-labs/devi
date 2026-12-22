@@ -1,6 +1,8 @@
 package org.vorkinn.devi.notifications
 
+import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -19,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -27,6 +30,19 @@ import kotlinx.serialization.json.jsonPrimitive
 class NotifyRouteTest {
 
     private val sent = mutableListOf<Notification>()
+    private val cancelled = mutableListOf<Pair<String, String>>()
+
+    /** Keeps each under `id-1`, `id-2` and so on. */
+    private fun take(notification: Notification): SentNotification {
+        sent += notification
+        return SentNotification("id-${sent.size}", Instant.parse("2026-12-22T12:00:00Z"), notification)
+    }
+
+    /** Only backup's first is there to cancel. */
+    private fun cancel(sender: String, id: String): Boolean {
+        cancelled += sender to id
+        return sender == "backup" && id == "id-1"
+    }
 
     private fun notification(title: String, body: String, link: String? = null, sender: String = "backup") =
         Notification(title, body, Subject.Sender(sender, link))
@@ -38,13 +54,24 @@ class NotifyRouteTest {
     private fun <T> posting(limit: Int = 30, block: suspend Posting.() -> T): T {
         var result: Result<T>? = null
         testApplication {
-            routing { notify(RateLimit(limit, 1.minutes), sent::add) }
+            routing { notify(RateLimit(limit, 1.minutes), ::take, ::cancel) }
             result = runCatching {
                 Posting { path, request -> client.post(path) { request() } }.block()
             }
         }
         return result!!.getOrThrow()
     }
+
+    private fun <T> requesting(limit: Int = 30, block: suspend HttpClient.() -> T): T {
+        var result: Result<T>? = null
+        testApplication {
+            routing { notify(RateLimit(limit, 1.minutes), ::take, ::cancel) }
+            result = runCatching { client.block() }
+        }
+        return result!!.getOrThrow()
+    }
+
+    private suspend fun HttpResponse.json() = Json.parseToJsonElement(bodyAsText()).jsonObject
 
     private fun interface Posting {
         suspend fun post(path: String, request: HttpRequestBuilder.() -> Unit): HttpResponse
@@ -224,12 +251,60 @@ class NotifyRouteTest {
         assertEquals("No title or message", refused.getValue("error").jsonPrimitive.content)
     }
 
+    @Test
+    fun `the answer has the ID which the notification is kept under`() {
+        val ids = requesting {
+            List(2) { post("/notify/backup") { setBody("Disk full") }.json().getValue("id").jsonPrimitive.content }
+        }
+
+        assertEquals(listOf("id-1", "id-2"), ids)
+    }
+
+    @Test
+    fun `a sender cancels its notification by the ID, as ntfy deletes one`() {
+        val (status, answer) =
+            requesting {
+                val response = delete("/notify/backup/id-1")
+                response.status to response.json()
+            }
+
+        assertEquals(HttpStatusCode.OK, status)
+        assertEquals(
+            Json.parseToJsonElement("""{"id":"id-1","event":"message_delete","topic":"backup"}"""),
+            answer,
+        )
+        assertEquals(listOf("backup" to "id-1"), cancelled)
+    }
+
+    @Test
+    fun `cancelling what isn't there, or under another name, is not found`() {
+        val answers = requesting {
+            listOf("/notify/backup/id-2", "/notify/sonarr/id-1").map { path ->
+                val response = delete(path)
+                response.status to response.json().getValue("error").jsonPrimitive.content
+            }
+        }
+
+        assertEquals(List(2) { HttpStatusCode.NotFound to "No such notification from this sender" }, answers)
+    }
+
+    @Test
+    fun `cancelling doesn't count as sending`() {
+        val statuses =
+            requesting(limit = 1) {
+                List(3) { delete("/notify/backup/id-1").status } +
+                    post("/notify/backup") { setBody("Disk full") }.status
+            }
+
+        assertEquals(List(4) { HttpStatusCode.OK }, statuses)
+    }
+
     /** Over a real connection, as the test client never turns headers into bytes. */
     @Test
     fun `headers can be in UTF-8`() {
         val server =
             embeddedServer(Netty, port = 0, host = "127.0.0.1") {
-                    routing { notify(RateLimit(30, 1.minutes), sent::add) }
+                    routing { notify(RateLimit(30, 1.minutes), ::take, ::cancel) }
                 }
                 .start()
         try {

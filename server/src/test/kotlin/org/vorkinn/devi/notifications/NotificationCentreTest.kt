@@ -165,6 +165,23 @@ class NotificationCentreTest {
     }
 
     @Test
+    fun `a sender cancels its own by the ID, and no one else's`() = runBlocking {
+        val centre = centre()
+        val first = centre.add(backup)
+        val second = centre.add(backup)
+        val pullRequest = centre.add(checks)
+
+        assertEquals(false, centre.cancel("sonarr", first.id))
+        assertEquals(false, centre.cancel("backup", pullRequest.id))
+        assertEquals(false, centre.cancel("backup", "no-such-id"))
+        assertEquals(true, centre.cancel("backup", first.id))
+        assertEquals(false, centre.cancel("backup", first.id))
+
+        assertEquals(listOf(pullRequest, second), centre.notifications.value)
+        assertEquals(listOf(first), dismissed)
+    }
+
+    @Test
     fun `what is cleared after it was sent doesn't come back`() = runBlocking {
         val centre = centre()
         val job = launch { centre.run() }

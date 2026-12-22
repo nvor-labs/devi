@@ -55,6 +55,15 @@ class NotificationCentre(
         removed
     }
 
+    /**
+     * Removes what [sender] sent and this keeps under [id]. Returns whether there was one: not if it's another sender's
+     * or about something else.
+     */
+    suspend fun cancel(sender: String, id: String): Boolean = remove {
+        it.id == id && (it.notification.subject as? Subject.Sender)?.name == sender
+    }
+        .isNotEmpty()
+
     /** Has [run] add it, for whoever can't wait. */
     fun send(notification: Notification) {
         queue.trySend { add(notification) }

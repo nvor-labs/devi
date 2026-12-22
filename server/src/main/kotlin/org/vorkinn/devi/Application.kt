@@ -169,7 +169,7 @@ fun Application.module(
             }
         }
         // By the port the connection came in on, whatever its headers say.
-        localPort(notifyPort) { notify(RateLimit(MAX_PER_SENDER, 1.minutes), centre::add) }
+        localPort(notifyPort) { notify(RateLimit(MAX_PER_SENDER, 1.minutes), centre::add, centre::cancel) }
     }
 }
 
