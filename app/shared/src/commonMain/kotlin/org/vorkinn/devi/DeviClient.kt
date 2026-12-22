@@ -1,6 +1,8 @@
 package org.vorkinn.devi
 
 import io.ktor.client.request.bearerAuth
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -13,8 +15,6 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private val FIRST_RETRY_DELAY = 1.seconds
 private val MAX_RETRY_DELAY = 30.seconds
@@ -25,11 +25,12 @@ class DeviClient(
     pingInterval: Duration = 15.seconds,
 ) {
 
-    private val httpClient = pingingHttpClient(pingInterval) {
-        installKrpc {
-            serialization { json() }
+    private val httpClient =
+        pingingHttpClient(pingInterval) {
+            installKrpc {
+                serialization { json() }
+            }
         }
-    }
 
     /**
      * The open pull requests, for as long as this is collected. A connection which fails or ends is replaced by a new
@@ -43,7 +44,7 @@ class DeviClient(
                     .onEach { retryDelay = FIRST_RETRY_DELAY }
                     // kRPC reports a lost connection as a CancellationException. catch handles that one too, and
                     // still lets the collector's own cancellation through.
-                    .catch { println("Lost the connection to the server: $it") },
+                    .catch { println("Lost the connection to the server: $it") }
             )
             delay(retryDelay)
             retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)

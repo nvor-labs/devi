@@ -6,8 +6,8 @@ import org.vorkinn.devi.github.graphql.GetOpenPullRequestsQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.fragment.PullRequestFields
 import org.vorkinn.devi.github.graphql.type.MergeableState
-import org.vorkinn.devi.github.graphql.type.StatusState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
+import org.vorkinn.devi.github.graphql.type.StatusState
 
 /**
  * Signs in as the GitHub App in GITHUB_APP_CLIENT_ID and GITHUB_APP_PRIVATE_KEY_BASE64. Without them, as when running
@@ -27,10 +27,7 @@ fun gitHubApolloClient(token: String?, serverUrl: String = "https://api.github.c
         .build()
 
 fun gitHubApolloClient(auth: GitHubAppAuth, serverUrl: String = "https://api.github.com/graphql"): ApolloClient =
-    ApolloClient.Builder()
-        .serverUrl(serverUrl)
-        .addHttpInterceptor(auth)
-        .build()
+    ApolloClient.Builder().serverUrl(serverUrl).addHttpInterceptor(auth).build()
 
 class GitHubClient(private val apolloClient: ApolloClient) {
 
@@ -38,7 +35,7 @@ class GitHubClient(private val apolloClient: ApolloClient) {
      * Returns null if the repository or pull request doesn't exist, or the token can't see it: GitHub reports both the
      * same way. Any other failure throws an [com.apollographql.apollo.exception.ApolloException].
      */
-    suspend fun getPullRequest(owner: String, repo: String, number: Int) : PullRequest? {
+    suspend fun getPullRequest(owner: String, repo: String, number: Int): PullRequest? {
         val query = GetPullRequestQuery(owner, repo, number)
         val response = apolloClient.query(query).execute()
         response.exception?.let { throw it }
@@ -52,41 +49,45 @@ class GitHubClient(private val apolloClient: ApolloClient) {
         val response = apolloClient.query(query).execute()
         response.exception?.let { throw it }
         if (!response.errors.isNullOrEmpty()) throw ApolloGraphQLException(response.errors!!)
-        return response.data?.search?.nodes.orEmpty()
-            .mapNotNull { it?.onPullRequest?.pullRequestFields?.toPullRequest() }
+        return response.data?.search?.nodes.orEmpty().mapNotNull {
+            it?.onPullRequest?.pullRequestFields?.toPullRequest()
+        }
     }
-
 }
 
-internal fun PullRequestFields.toPullRequest() = PullRequest(
-    number,
-    title,
-    url,
-    author = author?.login,
-    state = when {
-        state == ApolloPullRequestState.MERGED -> PullRequestState.MERGED
-        state == ApolloPullRequestState.CLOSED -> PullRequestState.CLOSED
-        isDraft -> PullRequestState.DRAFT
-        else -> PullRequestState.OPEN
-    },
-    baseRefName,
-    headRefName,
-    statusCheckRollupState = when (statusCheckRollup?.state) {
-        StatusState.EXPECTED -> PullRequestCheckState.EXPECTED
-        StatusState.ERROR -> PullRequestCheckState.ERROR
-        StatusState.FAILURE -> PullRequestCheckState.FAILURE
-        StatusState.PENDING -> PullRequestCheckState.PENDING
-        StatusState.SUCCESS -> PullRequestCheckState.SUCCESS
-        StatusState.UNKNOWN__ -> null
-        null -> null
-    },
-    mergeableState = when (mergeable) {
-        MergeableState.MERGEABLE -> PullRequestMergeableState.MERGEABLE
-        MergeableState.CONFLICTING -> PullRequestMergeableState.CONFLICTING
-        MergeableState.UNKNOWN -> PullRequestMergeableState.UNKNOWN
-        MergeableState.UNKNOWN__ -> PullRequestMergeableState.UNKNOWN
-    },
-    autoMergeRequestEnabledAt = autoMergeRequest?.enabledAt,
-    viewerCanEnableAutoMerge,
-    updatedAt,
-)
+internal fun PullRequestFields.toPullRequest() =
+    PullRequest(
+        number,
+        title,
+        url,
+        author = author?.login,
+        state =
+            when {
+                state == ApolloPullRequestState.MERGED -> PullRequestState.MERGED
+                state == ApolloPullRequestState.CLOSED -> PullRequestState.CLOSED
+                isDraft -> PullRequestState.DRAFT
+                else -> PullRequestState.OPEN
+            },
+        baseRefName,
+        headRefName,
+        statusCheckRollupState =
+            when (statusCheckRollup?.state) {
+                StatusState.EXPECTED -> PullRequestCheckState.EXPECTED
+                StatusState.ERROR -> PullRequestCheckState.ERROR
+                StatusState.FAILURE -> PullRequestCheckState.FAILURE
+                StatusState.PENDING -> PullRequestCheckState.PENDING
+                StatusState.SUCCESS -> PullRequestCheckState.SUCCESS
+                StatusState.UNKNOWN__ -> null
+                null -> null
+            },
+        mergeableState =
+            when (mergeable) {
+                MergeableState.MERGEABLE -> PullRequestMergeableState.MERGEABLE
+                MergeableState.CONFLICTING -> PullRequestMergeableState.CONFLICTING
+                MergeableState.UNKNOWN -> PullRequestMergeableState.UNKNOWN
+                MergeableState.UNKNOWN__ -> PullRequestMergeableState.UNKNOWN
+            },
+        autoMergeRequestEnabledAt = autoMergeRequest?.enabledAt,
+        viewerCanEnableAutoMerge,
+        updatedAt,
+    )

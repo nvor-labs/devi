@@ -1,12 +1,5 @@
 package org.vorkinn.devi.notifications
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -16,6 +9,13 @@ import kotlin.io.path.exists
 import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 
 private const val MAX_ID_LENGTH = 512
 
@@ -31,8 +31,7 @@ class Installations(private val file: Path?) {
     private val mutex = Mutex()
 
     /** Oldest first. */
-    @Volatile
-    private var ids: List<String> = read()
+    @Volatile private var ids: List<String> = read()
 
     fun all(): Set<String> = ids.toSet()
 

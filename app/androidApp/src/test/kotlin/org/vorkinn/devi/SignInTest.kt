@@ -4,6 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.core.net.toUri
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,25 +29,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import java.io.ByteArrayOutputStream
-import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.test.Test
-import kotlin.test.assertContains
-import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 @RunWith(RobolectricTestRunner::class)
 class SignInTest {
 
-    private val request = signInRequest(
-        AuthorizationServiceConfiguration(
-            "https://id.example.com/authorize".toUri(),
-            "https://id.example.com/token".toUri(),
-        ),
-    )
+    private val request =
+        signInRequest(
+            AuthorizationServiceConfiguration(
+                "https://id.example.com/authorize".toUri(),
+                "https://id.example.com/token".toUri(),
+            )
+        )
 
     @Test
     fun `asks for a code for this client`() {
@@ -60,16 +61,23 @@ class SignInTest {
     @Test
     fun `an expired access token is exchanged for a new one`() {
         val tokenRequest = ByteArrayOutputStream()
-        val authService = AuthorizationService(
-            RuntimeEnvironment.getApplication(),
-            AppAuthConfiguration.Builder().setConnectionBuilder { uri ->
-                respondingWith(uri, """{"access_token":"new-token","token_type":"Bearer"}""", tokenRequest)
-            }.build(),
-        )
+        val authService =
+            AuthorizationService(
+                RuntimeEnvironment.getApplication(),
+                AppAuthConfiguration.Builder()
+                    .setConnectionBuilder { uri ->
+                        respondingWith(uri, """{"access_token":"new-token","token_type":"Bearer"}""", tokenRequest)
+                    }
+                    .build(),
+            )
         val state = AuthState(AuthorizationResponse.Builder(request).setAuthorizationCode("code").build(), null)
         state.update(
-            TokenResponse.Builder(TokenRequest.Builder(request.configuration, request.clientId)
-                .setGrantType(GrantTypeValues.REFRESH_TOKEN).setRefreshToken("refresh-token").build())
+            TokenResponse.Builder(
+                    TokenRequest.Builder(request.configuration, request.clientId)
+                        .setGrantType(GrantTypeValues.REFRESH_TOKEN)
+                        .setRefreshToken("refresh-token")
+                        .build()
+                )
                 .setAccessToken("old-token")
                 .setAccessTokenExpirationTime(0)
                 .setRefreshToken("refresh-token")
@@ -93,10 +101,15 @@ class SignInTest {
     private fun respondingWith(uri: Uri, body: String, request: OutputStream) =
         object : HttpURLConnection(URL(uri.toString())) {
             override fun getOutputStream() = request
+
             override fun getInputStream() = body.byteInputStream()
+
             override fun getResponseCode() = HTTP_OK
+
             override fun connect() = Unit
+
             override fun disconnect() = Unit
+
             override fun usingProxy() = false
         }
 }

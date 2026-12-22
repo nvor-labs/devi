@@ -10,25 +10,29 @@ plugins {
 }
 
 group = "org.vorkinn.devi"
+
 version = "1.0.0"
+
 application {
     mainClass = "org.vorkinn.devi.ApplicationKt"
 }
 
-// The server's container image, which .github/workflows/deploy.yml pushes with `publishImage`. `buildImage` builds it to
+// The server's container image, which .github/workflows/deploy.yml pushes with `publishImage`. `buildImage` builds it
+// to
 // build/jib-image.tar without pushing. environmentVariables would end up in the image, so no secret goes there.
 ktor {
     docker {
         jreVersion = JavaVersion.VERSION_21
         localImageName = "devi-server"
         imageTag = providers.environmentVariable("IMAGE_TAG").orElse("latest")
-        externalRegistry = DockerImageRegistry.externalRegistry(
-            username = providers.environmentVariable("REGISTRY_USERNAME"),
-            password = providers.environmentVariable("REGISTRY_PASSWORD"),
-            project = provider { "devi-server" },
-            hostname = provider { "ghcr.io" },
-            namespace = provider { "nvor-labs" },
-        )
+        externalRegistry =
+            DockerImageRegistry.externalRegistry(
+                username = providers.environmentVariable("REGISTRY_USERNAME"),
+                password = providers.environmentVariable("REGISTRY_PASSWORD"),
+                project = provider { "devi-server" },
+                hostname = provider { "ghcr.io" },
+                namespace = provider { "nvor-labs" },
+            )
     }
 }
 
@@ -70,8 +74,7 @@ apollo {
             )
             schemaFile.set(file("src/main/graphql/schema.graphqls"))
         }
-        @OptIn(ApolloExperimental::class)
-        generateDataBuilders.set(true)
+        @OptIn(ApolloExperimental::class) generateDataBuilders.set(true)
         mapScalarToKotlinString("URI")
         mapScalar(
             "DateTime",

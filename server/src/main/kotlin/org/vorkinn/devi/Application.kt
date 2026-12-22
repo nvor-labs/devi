@@ -9,6 +9,12 @@ import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.routing.*
+import java.net.URI
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.launch
 import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
@@ -17,22 +23,14 @@ import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequestStore
-import org.vorkinn.devi.github.gitHubWebhook
 import org.vorkinn.devi.github.gitHubApolloClient
+import org.vorkinn.devi.github.gitHubWebhook
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
-import java.net.URI
-import java.nio.file.Path
-import java.util.concurrent.TimeUnit
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-
 
 fun main() {
-    embeddedServer(Netty, port = 8080, host = "0.0.0.0", module = Application::module)
-        .start(wait = true)
+    embeddedServer(Netty, port = 8080, host = "0.0.0.0", module = Application::module).start(wait = true)
 }
 
 fun Application.module(
@@ -67,9 +65,7 @@ fun Application.module(
 }
 
 fun Application.configureAuth(issuer: String, clientId: String) {
-    val jwks = JwkProviderBuilder(URI("$issuer/.well-known/jwks.json").toURL())
-        .cached(10, 24, TimeUnit.HOURS)
-        .build()
+    val jwks = JwkProviderBuilder(URI("$issuer/.well-known/jwks.json").toURL()).cached(10, 24, TimeUnit.HOURS).build()
 
     install(Authentication) {
         jwt("pocket-id") {

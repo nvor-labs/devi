@@ -6,19 +6,11 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.apollo.exception.ApolloNetworkException
 import com.apollographql.apollo.network.http.HttpInterceptor
 import com.apollographql.apollo.network.http.HttpInterceptorChain
-import kotlinx.coroutines.future.await
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
+import java.net.http.HttpRequest as JavaHttpRequest
+import java.net.http.HttpResponse as JavaHttpResponse
 import java.nio.ByteBuffer
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -30,8 +22,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import java.net.http.HttpRequest as JavaHttpRequest
-import java.net.http.HttpResponse as JavaHttpResponse
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Signs requests in to GitHub as a GitHub App's installation on the nvor-labs organization, with tokens that last an
@@ -68,16 +68,18 @@ class GitHubAppAuth(
 
     /** Throws only [com.apollographql.apollo.exception.ApolloException]s, like the request that needs the token. */
     private suspend inline fun <reified T> send(method: String, path: String): T {
-        val request = JavaHttpRequest.newBuilder(URI("$apiUrl$path"))
-            .method(method, JavaHttpRequest.BodyPublishers.noBody())
-            .header("Accept", "application/vnd.github+json")
-            .header("Authorization", "Bearer ${createJwt()}")
-            .build()
+        val request =
+            JavaHttpRequest.newBuilder(URI("$apiUrl$path"))
+                .method(method, JavaHttpRequest.BodyPublishers.noBody())
+                .header("Accept", "application/vnd.github+json")
+                .header("Authorization", "Bearer ${createJwt()}")
+                .build()
         try {
             // Not the request's own timeout, which stops counting once the headers arrive and so misses a stalled body.
-            val response = withTimeoutOrNull(timeout) {
-                httpClient.sendAsync(request, JavaHttpResponse.BodyHandlers.ofString()).await()
-            } ?: throw ApolloNetworkException("Signing in as the GitHub App timed out: $method $path")
+            val response =
+                withTimeoutOrNull(timeout) {
+                    httpClient.sendAsync(request, JavaHttpResponse.BodyHandlers.ofString()).await()
+                } ?: throw ApolloNetworkException("Signing in as the GitHub App timed out: $method $path")
             if (response.statusCode() !in 200..299) {
                 throw ApolloHttpException(
                     statusCode = response.statusCode(),
@@ -109,20 +111,19 @@ class GitHubAppAuth(
         }
         val encoder = Base64.getUrlEncoder().withoutPadding()
         val content = listOf(header, claims).joinToString(".") { encoder.encodeToString("$it".toByteArray()) }
-        val signature = Signature.getInstance("SHA256withRSA").run {
-            initSign(privateKey)
-            update(content.toByteArray())
-            sign()
-        }
+        val signature =
+            Signature.getInstance("SHA256withRSA").run {
+                initSign(privateKey)
+                update(content.toByteArray())
+                sign()
+            }
         return "$content.${encoder.encodeToString(signature)}"
     }
 }
 
-@Serializable
-private class Installation(val id: Long)
+@Serializable private class Installation(val id: Long)
 
-@Serializable
-private class InstallationToken(val token: String, @SerialName("expires_at") val expiresAt: Instant)
+@Serializable private class InstallationToken(val token: String, @SerialName("expires_at") val expiresAt: Instant)
 
 private const val PEM_HEADER = "-----BEGIN RSA PRIVATE KEY-----"
 private const val PEM_FOOTER = "-----END RSA PRIVATE KEY-----"

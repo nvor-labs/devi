@@ -5,5 +5,5 @@ enum class PullRequestCheckState {
     ERROR,
     FAILURE,
     PENDING,
-    SUCCESS
+    SUCCESS,
 }
