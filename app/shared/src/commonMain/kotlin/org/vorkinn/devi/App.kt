@@ -30,7 +30,7 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
     val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
     val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
-    val alerts by rememberFollowed(client, follow = place.alertsOpen) { notifications() }
+    val alerts by rememberFollowed(client, follow = place.alertsOpen) { notifications.latest() }
     // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
     // Leaving a screen mustn't cancel what the user has confirmed on it, so merges, releases and promotions run here.

@@ -90,7 +90,7 @@ private fun Notifications(client: DeviClient) {
     LaunchedEffect(client) {
         // Answers through DeviMessagingService.onRegistered, every time.
         FirebaseMessaging.getInstance().register()
-        DeviMessagingService.installationId.filterNotNull().collectLatest { client.register(it) }
+        DeviMessagingService.installationId.filterNotNull().collectLatest { client.notifications.register(it) }
     }
 }
 
