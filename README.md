@@ -66,6 +66,8 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   bring the previous container back by itself.
 - **To reach the server**, use `wss://devi.vorkinn.org/rpc`, which Caddy serves over the host's `edge` network. An SSH
   tunnel, `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server`, also works, with the server on `localhost:8090`.
+- **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
+  volume.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

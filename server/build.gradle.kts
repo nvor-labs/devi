@@ -31,6 +31,14 @@ ktor {
     }
 }
 
+// /data, where docker-compose.yml mounts its volume. A new volume takes over the image's permissions, and the server
+// runs as nobody, so it has to be open to everyone.
+jib {
+    extraDirectories {
+        permissions = mapOf("/data" to "777")
+    }
+}
+
 dependencies {
     api(project(":core"))
     implementation(libs.logback)

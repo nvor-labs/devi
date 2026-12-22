@@ -26,7 +26,10 @@ import org.vorkinn.devi.github.enqueuePullRequest
 import org.vorkinn.devi.github.enqueueSearchResult
 import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.pullRequestJson
+import org.vorkinn.devi.notifications.Installations
+import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.github.sign
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
@@ -118,4 +121,27 @@ class ApplicationTest {
 
         assertEquals(listOf(listOf("Add webhooks"), listOf("Renamed")), received)
     }
+
+    @Test
+    fun `an installation registered over RPC is kept`() = testApplication {
+        val identityProvider = TestIdentityProvider()
+        val file = createTempDirectory().resolve("installations.json")
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                installationsFile = file,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        withTimeout(10.seconds) { rpcClient.withService<NotificationService>().register("phone") }
+
+        assertEquals(setOf("phone"), Installations(file).all())
+    }
+
 }

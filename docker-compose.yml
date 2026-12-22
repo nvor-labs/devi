@@ -12,6 +12,8 @@ services:
       GITHUB_APP_PRIVATE_KEY_BASE64: ${DEVI_GITHUB_APP_PRIVATE_KEY_BASE64:?the private key of the GitHub App in base64}
       # Signs the App's webhook deliveries to /webhooks/github.
       GITHUB_WEBHOOK_SECRET: ${DEVI_GITHUB_WEBHOOK_SECRET:?the secret of the GitHub App's webhook}
+      # The apps to notify, kept on the volume so that a deploy doesn't forget them.
+      INSTALLATIONS_FILE: /data/installations.json
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,
@@ -24,7 +26,9 @@ services:
     networks:
       - default
       - edge
-    # nobody. The image has no user of its own, and the server writes no files.
+    volumes:
+      - data:/data
+    # nobody. The image has no user of its own, and /data is the only place the server writes to.
     user: "65534:65534"
     cap_drop: [ ALL ]
     security_opt:
@@ -43,6 +47,9 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+volumes:
+  data:
 
 networks:
   edge:
