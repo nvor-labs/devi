@@ -153,6 +153,11 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 
   The rules can't limit a login to one command, so whatever runs on nikolai-server can then do everything as root on the
   tablets, as can every other device the source covers.
+- **Updating a tablet:** the button under the one for a screenshot has the server sign in to the tablet the same way and
+  start its `kiosk-update.service`, as Check for updates on its own screen does. The tablet installs what is new on its
+  channel in the background and then restarts into it after a countdown of 20 seconds, unless someone there taps Not
+  now. The app says what the channel has, not whether the installation succeeds: once it has, the tablet reports its new
+  version. Everyone who can sign in to the app can start one.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
   phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH, and the phone has to be on the
   tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an

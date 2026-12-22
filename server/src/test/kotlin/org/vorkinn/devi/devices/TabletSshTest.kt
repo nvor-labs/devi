@@ -21,6 +21,8 @@ class TabletSshTest {
         TestTablet.letsDeviIn(true)
         TestTablet.isRegistered(production = true)
         TestTablet.screenshotsAre()
+        TestTablet.updatesAre("""echo '{"result": "available", "latest": "v2.139.0+1ada1d2"}'""")
+        TestTablet.startsServices(true)
     }
 
     private fun screenshot(
@@ -34,17 +36,17 @@ class TabletSshTest {
 
     @Test
     fun `gets the picture as the tablet took it, without a key`() {
-        val answer = assertIs<TabletAnswer.Picture>(screenshot())
+        val answer = assertIs<TabletAnswer.Given<ByteArray>>(screenshot())
 
-        assertContentEquals(TestTablet.picture(), answer.png)
+        assertContentEquals(TestTablet.picture(), answer.value)
     }
 
     @Test
     fun `knows the tablet by its ID in the dev environment too`() {
-        assertIs<TabletAnswer.Picture>(screenshot(KITCHEN_ON_DEV))
+        assertIs<TabletAnswer.Given<ByteArray>>(screenshot(KITCHEN_ON_DEV))
 
         TestTablet.isRegistered(production = false)
-        assertIs<TabletAnswer.Picture>(screenshot(KITCHEN_ON_DEV))
+        assertIs<TabletAnswer.Given<ByteArray>>(screenshot(KITCHEN_ON_DEV))
         assertEquals(TabletAnswer.OtherTablet, screenshot(KITCHEN))
     }
 
@@ -89,7 +91,7 @@ class TabletSshTest {
 
     @Test
     fun `refuses a picture which is too large`() =
-        assertEquals(TabletAnswer.Failed("The tablet's screenshot is too large"), screenshot(maxBytes = 1_000_000))
+        assertEquals(TabletAnswer.Failed("The tablet sent more than Devi takes"), screenshot(maxBytes = 1_000_000))
 
     @Test
     fun `gives up on a tablet which takes too long`() {
@@ -133,6 +135,51 @@ class TabletSshTest {
 
     @Test
     fun `reports a tablet which can't be reached`() = assertEquals(TabletAnswer.Silent, screenshot(port = closedPort()))
+
+    private fun checkForUpdate(id: String = KITCHEN, updateTimeout: Duration = 15.seconds) = runBlocking {
+        withTimeout(20.seconds) {
+            TabletSsh(TestTablet.port, updateTimeout = updateTimeout).checkForUpdate(TestTablet.address, id)
+        }
+    }
+
+    private fun updateResult() = assertIs<TabletAnswer.Given<UpdateResult>>(checkForUpdate()).value
+
+    @Test
+    fun `has the tablet look for an update and then install it`() {
+        assertEquals(UpdateResult.Installing("v2.139.0"), updateResult())
+        assertEquals(listOf("kiosk-update check", "systemctl start --no-block kiosk-update.service"), TestTablet.ran())
+    }
+
+    @Test
+    fun `starts the update even if the tablet can't say what there is`() {
+        TestTablet.updatesAre("echo 'RAUC is busy' >&2; exit 1")
+
+        assertEquals(UpdateResult.Started, updateResult())
+        assertEquals("systemctl start --no-block kiosk-update.service", TestTablet.ran().last())
+    }
+
+    @Test
+    fun `starts no update on another tablet`() {
+        assertEquals(TabletAnswer.OtherTablet, checkForUpdate(HALL))
+        assertEquals(TabletAnswer.OtherTablet, checkForUpdate("$KITCHEN; reboot"))
+        assertEquals(emptyList(), TestTablet.ran())
+    }
+
+    @Test
+    fun `says so when the tablet can't update`() {
+        TestTablet.startsServices(false)
+        assertEquals(TabletAnswer.Failed("The tablet couldn't start the check"), checkForUpdate())
+
+        TestTablet.hasNoUpdates()
+        assertEquals(TabletAnswer.Failed("This tablet's version is too old to check for updates"), checkForUpdate())
+    }
+
+    @Test
+    fun `gives up on a check for an update which takes too long`() {
+        TestTablet.updatesAre("sleep 60")
+
+        assertEquals(TabletAnswer.Silent, checkForUpdate(updateTimeout = 2.seconds))
+    }
 
     private fun closedPort() = ServerSocket(0).use { it.localPort }
 

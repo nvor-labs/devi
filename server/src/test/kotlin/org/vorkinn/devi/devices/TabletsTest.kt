@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostKind
 import org.vorkinn.devi.hosts.TAILNET
 import org.vorkinn.devi.hosts.host
@@ -20,30 +21,41 @@ import org.vorkinn.devi.hosts.host
 private val NOT_FOUND =
     ScreenshotResult.Refused("Couldn't reach this tablet. It may be offline, or not let Devi in over Tailscale")
 
-class ScreenshotsTest {
+class TabletsTest {
 
     private val png = byteArrayOf(1, 2, 3)
     private var pis = listOf(pi("max-1"), pi("max-2"), pi("max-3"))
     private val asked = mutableListOf<String>()
-    private val answers = mutableMapOf<String, suspend () -> TabletAnswer>()
+    private val answers = mutableMapOf<String, suspend () -> TabletAnswer<ByteArray>>()
+    private val updates = mutableMapOf<String, suspend () -> TabletAnswer<UpdateResult>>()
 
-    private val screenshots =
-        Screenshots(
+    private val tablets =
+        Tablets(
             hosts = { pis },
-            ask = { address, id ->
+            takeScreenshot = { address, id ->
                 assertEquals(KITCHEN, id)
                 val name = address.removeSuffix(".$TAILNET")
                 asked += name
                 answers[name]?.invoke() ?: TabletAnswer.OtherTablet
             },
+            startUpdate = { address, id ->
+                assertEquals(KITCHEN, id)
+                val name = address.removeSuffix(".$TAILNET")
+                asked += name
+                updates[name]?.invoke() ?: TabletAnswer.OtherTablet
+            },
         )
+
+    /** Tablets which can't be found, as [hosts] doesn't say where to ask. */
+    private fun tabletsWith(hosts: suspend () -> List<Host>) =
+        Tablets(hosts, takeScreenshot = { _, _ -> error("asked") }, startUpdate = { _, _ -> error("asked") })
 
     private fun pi(name: String, lastSeen: Instant? = null) =
         host(name, user = "admin", kind = HostKind.PI, lastSeen = lastSeen)
 
     private suspend fun askedFor(): Pair<ScreenshotResult, List<String>> {
         asked.clear()
-        val result = screenshots.take(KITCHEN)
+        val result = tablets.screenshot(KITCHEN)
         return result to asked.sorted()
     }
 
@@ -54,7 +66,7 @@ class ScreenshotsTest {
         pis = pis + host("nikolai-server") + pi("max-4", lastSeen = Instant.parse("2026-01-02T03:04:05Z"))
         answers["max-2"] = {
             delay(1.seconds)
-            TabletAnswer.Picture(png)
+            TabletAnswer.Given(png)
         }
 
         val (result, asked) = askedFor()
@@ -66,15 +78,15 @@ class ScreenshotsTest {
     @Test
     fun `doesn't wait for the others`() = runTest {
         answers["max-1"] = { awaitCancellation() }
-        answers["max-2"] = { TabletAnswer.Picture(png) }
+        answers["max-2"] = { TabletAnswer.Given(png) }
 
-        assertTaken(screenshots.take(KITCHEN))
+        assertTaken(tablets.screenshot(KITCHEN))
         assertEquals(0, currentTime)
     }
 
     @Test
     fun `asks only the right one the next time`() = runTest {
-        answers["max-2"] = { TabletAnswer.Picture(png) }
+        answers["max-2"] = { TabletAnswer.Given(png) }
         askedFor()
 
         val (result, asked) = askedFor()
@@ -85,10 +97,10 @@ class ScreenshotsTest {
 
     @Test
     fun `finds a tablet which has moved to another Pi`() = runTest {
-        answers["max-2"] = { TabletAnswer.Picture(png) }
+        answers["max-2"] = { TabletAnswer.Given(png) }
         askedFor()
         answers.clear()
-        answers["max-3"] = { TabletAnswer.Picture(png) }
+        answers["max-3"] = { TabletAnswer.Given(png) }
 
         val (result, asked) = askedFor()
 
@@ -98,7 +110,7 @@ class ScreenshotsTest {
 
     @Test
     fun `says that a tablet it knows didn't answer, and looks for it anew the next time`() = runTest {
-        answers["max-2"] = { TabletAnswer.Picture(png) }
+        answers["max-2"] = { TabletAnswer.Given(png) }
         askedFor()
         answers["max-2"] = { TabletAnswer.Silent }
 
@@ -108,17 +120,17 @@ class ScreenshotsTest {
 
     @Test
     fun `says that a tablet it knows didn't answer when it takes too long`() = runTest {
-        answers["max-2"] = { TabletAnswer.Picture(png) }
+        answers["max-2"] = { TabletAnswer.Given(png) }
         askedFor()
         answers["max-2"] = { awaitCancellation() }
 
-        assertEquals(ScreenshotResult.Refused("The tablet didn't answer"), screenshots.take(KITCHEN))
+        assertEquals(ScreenshotResult.Refused("The tablet didn't answer"), tablets.screenshot(KITCHEN))
         assertEquals(20_000, currentTime)
     }
 
     @Test
     fun `says so when Tailscale takes too long`() = runTest {
-        val result = Screenshots(hosts = { awaitCancellation() }, ask = { _, _ -> error("asked") }).take(KITCHEN)
+        val result = tabletsWith { awaitCancellation() }.screenshot(KITCHEN)
 
         assertEquals(ScreenshotResult.Refused("Couldn't ask Tailscale where the tablet is"), result)
     }
@@ -128,32 +140,61 @@ class ScreenshotsTest {
         answers["max-1"] = { TabletAnswer.Silent }
         answers["max-3"] = { TabletAnswer.Failed("Its screen may be asleep") }
 
-        assertEquals(ScreenshotResult.Refused("Its screen may be asleep"), screenshots.take(KITCHEN))
+        assertEquals(ScreenshotResult.Refused("Its screen may be asleep"), tablets.screenshot(KITCHEN))
     }
 
     @Test
     fun `says so when no Pi is this tablet's, or none is online`() = runTest {
-        assertEquals(NOT_FOUND, screenshots.take(KITCHEN))
+        assertEquals(NOT_FOUND, tablets.screenshot(KITCHEN))
 
         pis = emptyList()
-        assertEquals(NOT_FOUND, screenshots.take(KITCHEN))
+        assertEquals(NOT_FOUND, tablets.screenshot(KITCHEN))
     }
 
     @Test
     fun `gives up after 20 seconds`() = runTest {
         answers["max-1"] = { awaitCancellation() }
 
-        assertEquals(NOT_FOUND, screenshots.take(KITCHEN))
+        assertEquals(NOT_FOUND, tablets.screenshot(KITCHEN))
         assertEquals(20_000, currentTime)
     }
 
     @Test
     fun `says so when Tailscale doesn't tell which Pis there are`() = runTest {
-        val result = Screenshots(hosts = { error("Tailscale answered with 500") }, ask = { _, _ -> error("asked") })
+        val result = tabletsWith { error("Tailscale answered with 500") }
 
         assertEquals(
             ScreenshotResult.Refused("Couldn't ask Tailscale where the tablet is"),
-            result.take(KITCHEN),
+            result.screenshot(KITCHEN),
         )
+    }
+
+    @Test
+    fun `has the tablet check for an update, wherever a screenshot found it`() = runTest {
+        answers["max-2"] = { TabletAnswer.Given(png) }
+        askedFor()
+        asked.clear()
+        updates["max-2"] = { TabletAnswer.Given(UpdateResult.Installing("v2.139.0")) }
+
+        assertEquals(UpdateResult.Installing("v2.139.0"), tablets.checkForUpdate(KITCHEN))
+        assertEquals(listOf("max-2"), asked)
+    }
+
+    @Test
+    fun `passes on why the tablet couldn't check for an update`() = runTest {
+        updates["max-3"] = { TabletAnswer.Failed("The tablet couldn't start the check") }
+
+        assertEquals(
+            UpdateResult.Refused("The tablet couldn't start the check"),
+            tablets.checkForUpdate(KITCHEN),
+        )
+    }
+
+    @Test
+    fun `gives a check for an update 80 seconds`() = runTest {
+        updates["max-1"] = { awaitCancellation() }
+
+        assertEquals(UpdateResult.Refused(NOT_FOUND.reason), tablets.checkForUpdate(KITCHEN))
+        assertEquals(80_000, currentTime)
     }
 }

@@ -25,6 +25,7 @@ import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.devices.ScreenshotResult
+import org.vorkinn.devi.devices.UpdateResult
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeAction
 import org.vorkinn.devi.github.MergeResult
@@ -60,6 +61,7 @@ fun withServer(
     },
     devices: Flow<List<Device>> = flowOf(emptyList()),
     screenshot: suspend (id: String) -> ScreenshotResult = { ScreenshotResult.Refused("No screenshot of $it") },
+    checkForUpdate: suspend (id: String) -> UpdateResult = { UpdateResult.Refused("No update of $it") },
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
     notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
@@ -95,6 +97,8 @@ fun withServer(
                                 override fun devices() = devices
 
                                 override suspend fun screenshot(id: String) = screenshot.invoke(id)
+
+                                override suspend fun checkForUpdate(id: String) = checkForUpdate.invoke(id)
                             }
                         }
                         registerService<ContainerService> {

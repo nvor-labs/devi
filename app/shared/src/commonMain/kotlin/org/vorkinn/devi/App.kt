@@ -52,7 +52,12 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
                 onBack = place::back,
             )
         place.openDeviceId != null ->
-            DeviceDetailScreen(place.openDevice(devices), onBack = place::back, onScreenshot = client::screenshot)
+            DeviceDetailScreen(
+                place.openDevice(devices),
+                onBack = place::back,
+                onScreenshot = client::screenshot,
+                onCheckForUpdate = client::checkForUpdate,
+            )
         place.alertsOpen -> OpenAlerts(alerts, prs, place)
         else ->
             AppTabs(place.tab, onSelect = { place.tab = it }, onAlertsOpen = { place.show(Destination.Alerts) }) {

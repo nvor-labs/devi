@@ -33,6 +33,7 @@ import org.junit.Test
 import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.ScreenshotResult
+import org.vorkinn.devi.devices.UpdateResult
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
@@ -440,6 +441,37 @@ class DeviClientTest {
             client.screenshot("a1b2c3d4e5f6"),
         )
         assertEquals(30_000, currentTime)
+    }
+
+    @Test
+    fun `asks the server to have a tablet check for an update`() {
+        val results =
+            listOf(
+                UpdateResult.UpToDate,
+                UpdateResult.Installing("v2.139.0"),
+                UpdateResult.Installed("v2.139.0"),
+                UpdateResult.Started,
+                UpdateResult.Refused("The tablet didn't answer"),
+            )
+
+        withServer(flowOf(emptyList()), checkForUpdate = { results[it.toInt()] }) { url ->
+            val received = runBlocking {
+                withTimeout(20.seconds) { results.indices.map { DeviClient({ TOKEN }, url).checkForUpdate("$it") } }
+            }
+
+            assertEquals(results, received)
+        }
+    }
+
+    @Test
+    fun `gives up on a check for an update after 90 seconds`() = runTest {
+        val client = DeviClient({ awaitCancellation() })
+
+        assertEquals(
+            UpdateResult.Refused("No answer from the server. The tablet may be checking all the same"),
+            client.checkForUpdate("a1b2c3d4e5f6"),
+        )
+        assertEquals(90_000, currentTime)
     }
 
     private val String.port: Int
