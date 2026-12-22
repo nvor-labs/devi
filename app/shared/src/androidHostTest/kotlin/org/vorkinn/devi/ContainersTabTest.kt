@@ -113,7 +113,7 @@ class ContainersTabTest {
         var destination by mutableStateOf<Destination?>(null)
         withServer(MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))), containers = containers) { url ->
             val client = DeviClient({ TOKEN }, url)
-            compose.setContent { App(client, destination, onDestinationShow = { destination = null }) }
+            compose.setContent { App(client, destination = destination, onDestinationShow = { destination = null }) }
             waitFor("Add webhooks")
             compose.onNodeWithText("Add webhooks").performClick()
             compose.waitUntilAtLeastOneExists(hasContentDescription("Back"), 10_000)

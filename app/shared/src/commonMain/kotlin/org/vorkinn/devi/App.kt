@@ -25,9 +25,14 @@ import org.vorkinn.devi.github.PullRequest
  * @param onDestinationShow called once it does
  */
 @Composable
-fun App(client: DeviClient, destination: Destination? = null, onDestinationShow: () -> Unit = {}) {
+fun App(
+    client: DeviClient,
+    modifier: Modifier = Modifier,
+    destination: Destination? = null,
+    onDestinationShow: () -> Unit = {},
+) {
     DeviTheme {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Screens(client, destination, onDestinationShow)
         }
     }

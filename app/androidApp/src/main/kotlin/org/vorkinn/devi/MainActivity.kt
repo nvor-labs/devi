@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     LoggingInScreen()
                 } else {
                     val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
-                    App(client, destination, onDestinationShow = { destination = null })
+                    App(client, destination = destination, onDestinationShow = { destination = null })
                     Notifications(client)
                 }
             }
