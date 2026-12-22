@@ -1,0 +1,40 @@
+# Devi
+
+Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Compose app that lists them.
+
+## Modules
+
+- `:core`: models and RPC contracts shared by the server and the app.
+- `:app:shared`: the Compose UI and the client logic.
+- `:app:androidApp`: the Android entry point, sign-in with AppAuth and the manifest.
+- `app/iosApp`: the Xcode entry point. CI skips iOS on pull requests for now.
+- `:server`: Ktor, the Apollo GitHub client and the container image (Jib).
+
+## Commands
+
+- `./gradlew :app:androidApp:assembleDebug`: build the Android app.
+- `./gradlew :server:run`: run the server.
+- `./gradlew :server:test`: server tests.
+- `./gradlew :app:shared:testAndroidHostTest`: shared app tests.
+- `./gradlew :app:androidApp:testDebugUnitTest`: Android app tests.
+- `./gradlew :app:shared:iosSimulatorArm64Test`: iOS tests.
+- `lefthook run pre-commit --all-files`: the pre-commit checks.
+
+## Build
+
+- Hold the Android Gradle plugin below 9.5.0, which IntelliJ can't sync yet (see renovate.json).
+- The configuration cache and build cache are on. At configuration time, read the environment with `providers.*`, never
+  `System.getenv()`.
+
+## CI
+
+This repository is public.
+
+- Never use self-hosted runners, and never print container logs in deploy output.
+- Pin third-party actions to a commit SHA, with a `# vX.Y.Z` comment.
+- Never use `secrets: inherit`. Give each job only the permissions it needs, and guard `checks: write` and
+  `security-events: write` against pull requests from forks.
+- No `${{ }}` inside `run:`; pass values through `env`.
+- zizmor and actionlint must pass.
+- all-checks.yml gates pull requests on the workflows in `on.workflow_run.workflows`, so add PR jobs to ci.yml, or add
+  the new workflow's name there.

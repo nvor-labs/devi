@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The sample Sec-WebSocket-Key from RFC 6455, which the server's tests send"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
+regexTarget = "line"

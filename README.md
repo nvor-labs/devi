@@ -37,6 +37,15 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Server tests: `./gradlew :server:test`
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 
+### Git hooks
+
+The pre-commit hook scans for secrets and checks the workflows, the compose file and JSON files. It needs Docker
+running for the compose check. To install it:
+
+```shell
+brew install lefthook gitleaks actionlint zizmor && lefthook install
+```
+
 ### Deployment
 
 Every push to main builds the server's container image, pushes it to `ghcr.io/nvor-labs/devi-server` under the commit's

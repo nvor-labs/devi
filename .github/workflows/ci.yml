@@ -64,6 +64,7 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
+              - 'build-logic/**'
               - 'gradlew'
               - '.github/workflows/ci.yml'
             core_common:
