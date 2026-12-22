@@ -11,12 +11,12 @@ import kotlin.time.Duration.Companion.seconds
 class DeviClientTest {
 
     @Test
-    fun `receives the pull requests from the server`() {
+    fun `sends the access token and receives the pull requests`() {
         val prs = listOf(pullRequest(1, "Add webhooks"))
 
         withServer(flowOf(prs)) { url ->
             val received = runBlocking {
-                withTimeout(10.seconds) { DeviClient(url).gitHub.pullRequests().first() }
+                withTimeout(10.seconds) { DeviClient(TOKEN, url).gitHub.pullRequests().first() }
             }
 
             assertEquals(prs, received)

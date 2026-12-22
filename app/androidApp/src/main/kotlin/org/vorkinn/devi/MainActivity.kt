@@ -41,23 +41,25 @@ class MainActivity : ComponentActivity() {
         authService = AuthorizationService(this)
 
         AuthorizationServiceConfiguration.fetchFromIssuer(ISSUER.toUri()) { config, _ ->
-            val request = AuthorizationRequest.Builder(
-                config!!, CLIENT_ID, ResponseTypeValues.CODE,
-                "org.vorkinn.devi:/oauth2redirect".toUri(),
-            ).setScopes("openid").build()
-            loginLauncher.launch(authService.getAuthorizationRequestIntent(request))
+            loginLauncher.launch(authService.getAuthorizationRequestIntent(signInRequest(config!!)))
         }
         setContent {
             val token = accessToken
             if (token == null) {
                 Text("Logging in…")
             } else {
-                val client = remember(token) { DeviClient(token) }
+                val client = remember(token) { DeviClient(accessToken = token) }
                 App(client)
             }
         }
     }
 }
+
+internal fun signInRequest(config: AuthorizationServiceConfiguration): AuthorizationRequest =
+    AuthorizationRequest.Builder(
+        config, CLIENT_ID, ResponseTypeValues.CODE,
+        "org.vorkinn.devi:/oauth2redirect".toUri(),
+    ).setScopes("openid").build()
 
 @Preview
 @Composable

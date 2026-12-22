@@ -1,8 +1,14 @@
 package org.vorkinn.devi
 
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.request.header
+import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
@@ -15,9 +21,17 @@ import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
 import kotlin.time.Instant
 
-/** Runs [block] against a local server which serves [pullRequests] the way the real one does. */
+const val TOKEN = "test-token"
+
+/** Runs [block] against a local server which serves [pullRequests] to requests carrying [TOKEN]. */
 fun withServer(pullRequests: Flow<List<PullRequest>>, block: (url: String) -> Unit) {
     val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") {
+        intercept(ApplicationCallPipeline.Plugins) {
+            if (call.request.header(HttpHeaders.Authorization) != "Bearer $TOKEN") {
+                call.respond(HttpStatusCode.Unauthorized)
+                finish()
+            }
+        }
         install(Krpc)
         routing {
             rpc("/rpc") {
