@@ -167,10 +167,11 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         Text(
             text,
-            Modifier.fillMaxWidth()
+            // The heading is the whole band, which is what a screen reader then outlines.
+            Modifier.semantics { heading() }
+                .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .semantics { heading() },
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.titleSmall,
         )
