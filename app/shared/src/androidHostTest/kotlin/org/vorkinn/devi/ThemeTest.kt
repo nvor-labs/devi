@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -21,6 +22,9 @@ import org.robolectric.annotation.GraphicsMode
 
 private val MIDNIGHT_NAVY = Color(0xFF0F1426)
 private val COOL_SLATE = Color(0xFFF5F7FB)
+
+/** The least contrast at which WCAG counts small text as legible. */
+private const val LEGIBLE_CONTRAST = 4.5f
 
 @RunWith(RobolectricTestRunner::class)
 class ThemeTest {
@@ -59,6 +63,18 @@ class ThemeTest {
         schemes().toList().forEach { scheme ->
             val color = scheme.error
             assertTrue(color.red > 0.6f && color.green < 0.3f && color.blue < 0.3f, "The colour is $color")
+        }
+    }
+
+    @Test
+    fun `what is written in red is legible wherever it is written`() {
+        schemes().toList().forEach { scheme ->
+            // The canvas, a row which needs a look, and the bars, which the dialogs have the colour of.
+            val flaggedRow = BAD_COLOR.copy(alpha = WASH_ALPHA).compositeOver(scheme.surface)
+            listOf(scheme.surface, flaggedRow, scheme.surfaceContainer).forEach { behind ->
+                val contrast = contrast(scheme.error, behind)
+                assertTrue(contrast >= LEGIBLE_CONTRAST, "A contrast of $contrast for ${scheme.error} on $behind")
+            }
         }
     }
 
@@ -103,6 +119,12 @@ class ThemeTest {
 
         // Between the spinner in the middle and the bar at the bottom.
         assertEquals(MIDNIGHT_NAVY, pixels[pixels.width / 2, pixels.height * 3 / 4])
+    }
+
+    /** How far apart two colours are in brightness, as WCAG counts it: from 1 to 21. */
+    private fun contrast(a: Color, b: Color): Float {
+        val (lighter, darker) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (lighter + 0.05f) / (darker + 0.05f)
     }
 
     private fun schemes(): Pair<ColorScheme, ColorScheme> {

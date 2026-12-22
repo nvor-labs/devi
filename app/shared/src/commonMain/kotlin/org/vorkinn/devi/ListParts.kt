@@ -47,7 +47,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.vorkinn.devi.devices.DeviceEnvironment
 
 private val ACCENT_WIDTH = 3.dp
-private const val WASH_ALPHA = 0.08f
+/** How much of the red a row which needs a look is washed in. */
+internal const val WASH_ALPHA = 0.08f
 
 /**
  * The bar at the top of a screen. Its own colour and the hairline below it set it apart from what scrolls under it, and

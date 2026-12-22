@@ -1,5 +1,7 @@
 package org.vorkinn.devi
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -12,12 +14,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceScreen
@@ -166,6 +171,29 @@ class DeviceDetailScreenTest {
         compose.onNode(hasText("Vitals") and isHeading()).assertExists()
         assertRow("Uptime", "1 d 2 h")
         compose.onNodeWithText("This tablet's version is too old to report more").assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Draws for real, which the colours depend on.
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun `what can be asked of the tablet has a border and a label which show on the canvas`() {
+        lateinit var colors: ColorScheme
+        compose.setContent {
+            DeviTheme(darkTheme = true) {
+                colors = MaterialTheme.colorScheme
+                DeviceDetailScreen(tablet(), onBack = {}, onScreenshot = NO_SCREENSHOT, onCheckForUpdate = NO_UPDATE)
+            }
+        }
+
+        for (label in listOf("Take screenshot", "Check for update")) {
+            val button = compose.onNodeWithText(label).captureRedrawn()
+            // Down the middle from the top, the border is the first which isn't the canvas.
+            val border = (0 until button.height).map { button[button.width / 2, it] }.first { it != colors.surface }
+            assertEquals(colors.outline, border, "The border of $label")
+            val lettered =
+                (0 until button.width).any { x -> (0 until button.height).any { button[x, it] == colors.primary } }
+            assertTrue(lettered, "$label isn't written in the primary colour")
+        }
     }
 
     @Test

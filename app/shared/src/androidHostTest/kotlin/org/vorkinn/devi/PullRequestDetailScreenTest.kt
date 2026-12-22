@@ -32,6 +32,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheck
 import org.vorkinn.devi.github.PullRequestCheckStatus
@@ -76,6 +78,24 @@ class PullRequestDetailScreenTest {
         compose.onNodeWithText("by nvorkinn").assertIsDisplayed()
         compose.onNodeWithText("feature/7 → main").assertIsDisplayed()
         compose.onNodeWithText("+12 −3, 4 files").assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Measures text as a phone does.
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `shows all of a long repository's name and the number on a small screen`() {
+        val long = webhooks.copy(repo = "nvor-labs/countdown-server", number = 1418)
+        show(long, detailOf(long))
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("nvor-labs/countdown-server #1418", useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(layouts)
+        }
+
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().isLineEllipsized(0), "The title is cut off")
     }
 
     @Test
