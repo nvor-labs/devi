@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
@@ -26,10 +27,15 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
+import org.vorkinn.devi.github.PullRequestCheck
+import org.vorkinn.devi.github.PullRequestCheckStatus
 import org.vorkinn.devi.github.SECRET
+import org.vorkinn.devi.github.checkRunJson
+import org.vorkinn.devi.github.enqueueNode
 import org.vorkinn.devi.github.enqueuePullRequest
 import org.vorkinn.devi.github.enqueueSearchResult
 import org.vorkinn.devi.github.gitHubApolloClient
+import org.vorkinn.devi.github.pullRequestDetailJson
 import org.vorkinn.devi.github.pullRequestJson
 import org.vorkinn.devi.github.sign
 import org.vorkinn.devi.notifications.Installations
@@ -130,6 +136,36 @@ class ApplicationTest {
             }
 
         assertEquals(listOf(listOf("Add webhooks"), listOf("Renamed")), received)
+    }
+
+    @Test
+    fun `a pull request's detail reaches clients over RPC`() = testApplication {
+        val gitHub = MockServer()
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+        val apolloClient = gitHubApolloClient("test-token", gitHub.url())
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(GitHubClient(apolloClient), oidcIssuer = identityProvider.issuer, oidcClientId = CLIENT_ID)
+        }
+        val service =
+            createClient {
+                    installKrpc { serialization { json() } }
+                }
+                .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+                .withService<GitHubService>()
+
+        val detail =
+            withTimeout(10.seconds) {
+                // The server's own first fetch takes the first answer, so wait for it before queueing another.
+                service.pullRequests().first { it.isNotEmpty() }
+                gitHub.enqueueNode(pullRequestDetailJson(number = 1, checks = listOf(checkRunJson("server"))))
+                service.pullRequestDetail("PR_1")
+            }
+
+        assertEquals("PR_1", detail.pullRequest.id)
+        assertEquals("Adds webhooks.", detail.body)
+        assertEquals(listOf(PullRequestCheck("server", PullRequestCheckStatus.SUCCESS, null)), detail.checks)
     }
 
     @Test

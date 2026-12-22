@@ -3,8 +3,11 @@ package org.vorkinn.devi.github
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.exception.ApolloGraphQLException
 import org.vorkinn.devi.github.graphql.GetOpenPullRequestsQuery
+import org.vorkinn.devi.github.graphql.GetPullRequestDetailQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.fragment.PullRequestFields
+import org.vorkinn.devi.github.graphql.type.CheckConclusionState
+import org.vorkinn.devi.github.graphql.type.CheckStatusState
 import org.vorkinn.devi.github.graphql.type.MergeStateStatus
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
@@ -43,6 +46,26 @@ class GitHubClient(private val apolloClient: ApolloClient) {
         val errors = response.errors.orEmpty().filterNot { it.nonStandardFields?.get("type") == "NOT_FOUND" }
         if (errors.isNotEmpty()) throw ApolloGraphQLException(errors)
         return response.data?.repository?.pullRequest?.pullRequestFields?.toPullRequest()
+    }
+
+    /**
+     * Throws an [IllegalArgumentException] if [id] is something other than a pull request, and an
+     * [com.apollographql.apollo.exception.ApolloException] on any other failure, which includes an id GitHub doesn't
+     * know.
+     */
+    suspend fun getPullRequestDetail(id: String): PullRequestDetail {
+        val response = apolloClient.query(GetPullRequestDetailQuery(id)).execute()
+        response.exception?.let { throw it }
+        if (!response.errors.isNullOrEmpty()) throw ApolloGraphQLException(response.errors!!)
+        val pr = requireNotNull(response.data?.node?.onPullRequest) { "$id isn't a pull request" }
+        return PullRequestDetail(
+            pullRequest = pr.pullRequestFields.toPullRequest(),
+            body = pr.body,
+            additions = pr.additions,
+            deletions = pr.deletions,
+            changedFiles = pr.changedFiles,
+            checks = pr.statusCheckRollup?.contexts?.nodes.orEmpty().mapNotNull { it?.toPullRequestCheck() },
+        )
     }
 
     suspend fun getOpenPullRequests(): List<PullRequest> {
@@ -96,6 +119,39 @@ internal fun PullRequestFields.toPullRequest() =
         viewerCanEnableAutoMerge,
         updatedAt,
     )
+
+private fun GetPullRequestDetailQuery.Node1.toPullRequestCheck(): PullRequestCheck? =
+    onCheckRun?.let { PullRequestCheck(it.name, it.toPullRequestCheckStatus(), it.detailsUrl) }
+        ?: onStatusContext?.let { PullRequestCheck(it.context, it.state.toPullRequestCheckStatus(), it.targetUrl) }
+
+private fun GetPullRequestDetailQuery.OnCheckRun.toPullRequestCheckStatus() =
+    if (status != CheckStatusState.COMPLETED) {
+        PullRequestCheckStatus.PENDING
+    } else {
+        when (conclusion) {
+            CheckConclusionState.SUCCESS -> PullRequestCheckStatus.SUCCESS
+            CheckConclusionState.NEUTRAL -> PullRequestCheckStatus.NEUTRAL
+            CheckConclusionState.SKIPPED -> PullRequestCheckStatus.NEUTRAL
+            CheckConclusionState.FAILURE -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.TIMED_OUT -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.CANCELLED -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.ACTION_REQUIRED -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.STARTUP_FAILURE -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.STALE -> PullRequestCheckStatus.FAILURE
+            CheckConclusionState.UNKNOWN__ -> PullRequestCheckStatus.NEUTRAL
+            null -> PullRequestCheckStatus.NEUTRAL
+        }
+    }
+
+private fun StatusState.toPullRequestCheckStatus() =
+    when (this) {
+        StatusState.EXPECTED -> PullRequestCheckStatus.PENDING
+        StatusState.PENDING -> PullRequestCheckStatus.PENDING
+        StatusState.SUCCESS -> PullRequestCheckStatus.SUCCESS
+        StatusState.FAILURE -> PullRequestCheckStatus.FAILURE
+        StatusState.ERROR -> PullRequestCheckStatus.FAILURE
+        StatusState.UNKNOWN__ -> PullRequestCheckStatus.NEUTRAL
+    }
 
 @Suppress("DEPRECATION") // DRAFT is deprecated, but a `when` over every value still has to name it.
 private fun MergeStateStatus.toPullRequestMergeStateStatus() =

@@ -54,7 +54,7 @@ class GitHubServiceImplTest {
         routing {
             rpc("/rpc") {
                 rpcConfig { serialization { json() } }
-                registerService<GitHubService> { GitHubServiceImpl(prs) }
+                registerService<GitHubService> { GitHubServiceImpl(prs, GitHubClient(gitHubApolloClient("test-token"))) }
             }
         }
         val rpcClient = createClient {
