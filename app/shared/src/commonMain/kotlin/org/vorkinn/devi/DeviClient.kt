@@ -17,6 +17,8 @@ import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
+import org.vorkinn.devi.devices.Device
+import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
@@ -42,15 +44,21 @@ class DeviClient(
             }
         }
 
+    /** The open pull requests, for as long as this is collected. */
+    fun pullRequests(): Flow<List<PullRequest>> = following { withService<GitHubService>().pullRequests() }
+
+    /** The tablets of every environment, for as long as this is collected. */
+    fun devices(): Flow<List<Device>> = following { withService<DeviceService>().devices() }
+
     /**
-     * The open pull requests, for as long as this is collected. A connection which fails or ends is replaced by a new
+     * What [subscribe] returns, over a connection of its own. A connection which fails or ends is replaced by a new
      * one, after a delay which doubles from one attempt to the next until something is received again.
      */
-    fun pullRequests(): Flow<List<PullRequest>> = flow {
+    private fun <T> following(subscribe: KtorRpcClient.() -> Flow<T>): Flow<T> = flow {
         var retryDelay = FIRST_RETRY_DELAY
         while (true) {
             emitAll(
-                connection()
+                flow { connected { emitAll(subscribe()) } }
                     .onEach { retryDelay = FIRST_RETRY_DELAY }
                     // kRPC reports a lost connection as a CancellationException. catch handles that one too, and
                     // still lets the collector's own cancellation through.
@@ -102,11 +110,6 @@ class DeviClient(
             println("Couldn't merge $id: $e")
             MergeResult.Refused("No answer from the server, so check the pull request before trying again")
         }
-
-    /** The pull requests over one new connection, which is closed once this is no longer collected. */
-    private fun connection(): Flow<List<PullRequest>> = flow {
-        connected { emitAll(withService<GitHubService>().pullRequests()) }
-    }
 
     /** Runs [block] over a new connection, which is closed afterwards. */
     private suspend fun <T> connected(block: suspend KtorRpcClient.() -> T): T {

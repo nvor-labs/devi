@@ -2,18 +2,25 @@ package org.vorkinn.devi
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.async
+import org.vorkinn.devi.devices.Device
+import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.github.PullRequest
 
 @Composable
@@ -22,31 +29,69 @@ fun App(client: DeviClient) {
     // Null until the first list arrives.
     val prs by prsFlow.collectAsStateWithLifecycle<List<PullRequest>?>(initialValue = null)
     var openPrId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Keeps the list's scroll position while a pull request is open.
+    var tab by rememberSaveable { mutableStateOf(AppTab.PULL_REQUESTS) }
+    val devices by rememberDevices(client, follow = tab == AppTab.DEVICES)
+    var openDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var environment by rememberSaveable { mutableStateOf(DeviceEnvironment.PRODUCTION) }
+    // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
     // Leaving a pull request's screen mustn't cancel a merge the user has confirmed, so merges run here.
     val merges = rememberCoroutineScope()
 
-    // A pull request which has been merged or closed leaves the list.
+    // A pull request which has been merged or closed leaves the list, as does a tablet which has been removed.
     LaunchedEffect(prs, openPrId) {
         if (prs?.none { it.id == openPrId } == true) openPrId = null
     }
+    val openDevice = devices?.find { it.id == openDeviceId && it.environment == environment }
+    LaunchedEffect(devices, openDevice) {
+        if (devices != null && openDevice == null) openDeviceId = null
+    }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = openPrId != null,
-        onBackCompleted = { openPrId = null },
+        isBackEnabled = openPrId != null || openDeviceId != null,
+        onBackCompleted = {
+            openPrId = null
+            openDeviceId = null
+        },
     )
 
-    val id = openPrId
-    if (id == null) {
-        screens.SaveableStateProvider("list") { PullRequestList(prs.orEmpty(), onOpen = { openPrId = it }) }
-    } else {
-        OpenPullRequest(
-            id,
-            listEntry = prs?.find { it.id == id },
-            fetch = client::pullRequestDetail,
-            onMerge = { prId, headRefOid -> merges.async { client.merge(prId, headRefOid) }.await() },
-            onBack = { openPrId = null },
-        )
+    val prId = openPrId
+    when {
+        prId != null ->
+            OpenPullRequest(
+                prId,
+                listEntry = prs?.find { it.id == prId },
+                fetch = client::pullRequestDetail,
+                onMerge = { id, headRefOid -> merges.async { client.merge(id, headRefOid) }.await() },
+                onBack = { openPrId = null },
+            )
+        openDeviceId != null -> DeviceDetailScreen(openDevice, onBack = { openDeviceId = null })
+        else ->
+            AppTabs(tab, onSelect = { tab = it }) {
+                screens.SaveableStateProvider(tab) {
+                    when (tab) {
+                        AppTab.PULL_REQUESTS -> PullRequestList(prs.orEmpty(), onOpen = { openPrId = it })
+                        AppTab.DEVICES ->
+                            DeviceList(
+                                devices,
+                                environment,
+                                onEnvironmentChange = { environment = it },
+                                onOpen = { openDeviceId = it },
+                            )
+                    }
+                }
+            }
+    }
+}
+
+/**
+ * The server's tablets, null until the first list arrives. Without [follow] they stay as they were last known, so that
+ * there is something to come back to and no connection meanwhile.
+ */
+@Composable
+private fun rememberDevices(client: DeviClient, follow: Boolean): State<List<Device>?> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<List<Device>?>(null, client, follow, lifecycle) {
+        if (follow) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.devices().collect { value = it } }
     }
 }

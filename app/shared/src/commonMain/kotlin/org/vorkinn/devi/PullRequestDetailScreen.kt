@@ -29,7 +29,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,12 +46,6 @@ import org.vorkinn.devi.github.PullRequestCheckStatus
 import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestState
-
-// The colours of the checks dot on the list's cards.
-private val PASSED = Color(0xFF2DA44E)
-private val FAILED = Color(0xFFCF222E)
-private val RUNNING = Color(0xFFD4A72C)
-private val SKIPPED = Color(0xFF8C959F)
 
 /**
  * One pull request.
@@ -171,10 +164,10 @@ private fun CheckRow(check: PullRequestCheck, modifier: Modifier = Modifier) {
 private fun CheckStatusIcon(status: PullRequestCheckStatus, modifier: Modifier = Modifier) {
     val (icon, description, tint) =
         when (status) {
-            PullRequestCheckStatus.PENDING -> Triple(Res.drawable.ic_check_pending, "Running", RUNNING)
-            PullRequestCheckStatus.SUCCESS -> Triple(Res.drawable.ic_check_passed, "Passed", PASSED)
-            PullRequestCheckStatus.FAILURE -> Triple(Res.drawable.ic_check_failed, "Failed", FAILED)
-            PullRequestCheckStatus.NEUTRAL -> Triple(Res.drawable.ic_check_neutral, "Skipped", SKIPPED)
+            PullRequestCheckStatus.PENDING -> Triple(Res.drawable.ic_check_pending, "Running", WARNING_COLOR)
+            PullRequestCheckStatus.SUCCESS -> Triple(Res.drawable.ic_check_passed, "Passed", GOOD_COLOR)
+            PullRequestCheckStatus.FAILURE -> Triple(Res.drawable.ic_check_failed, "Failed", BAD_COLOR)
+            PullRequestCheckStatus.NEUTRAL -> Triple(Res.drawable.ic_check_neutral, "Skipped", NEUTRAL_COLOR)
         }
     Icon(painterResource(icon), description, modifier, tint)
 }
