@@ -148,12 +148,11 @@ class ApplicationTest {
             monitor.subscribe(ApplicationStopped) { identityProvider.close() }
             module(GitHubClient(apolloClient), oidcIssuer = identityProvider.issuer, oidcClientId = CLIENT_ID)
         }
-        val service =
-            createClient {
-                    installKrpc { serialization { json() } }
-                }
-                .rpc("/rpc") { bearerAuth(identityProvider.token()) }
-                .withService<GitHubService>()
+        val service = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+            .withService<GitHubService>()
 
         val detail =
             withTimeout(10.seconds) {

@@ -19,6 +19,8 @@ import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.github.PullRequestCheck
+import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
@@ -35,6 +37,7 @@ fun withServer(
     port: Int = 0,
     token: String = TOKEN,
     register: suspend (installationId: String) -> Unit = {},
+    detail: suspend (id: String) -> PullRequestDetail = { error("No detail of $it") },
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -52,6 +55,8 @@ fun withServer(
                         registerService<GitHubService> {
                             object : GitHubService {
                                 override fun pullRequests() = pullRequests
+
+                                override suspend fun pullRequestDetail(id: String) = detail.invoke(id)
                             }
                         }
                         registerService<NotificationService> {
@@ -95,3 +100,6 @@ fun pullRequest(number: Int, title: String) =
         viewerCanEnableAutoMerge = false,
         updatedAt = Instant.parse("2026-01-02T03:04:05Z"),
     )
+
+fun detailOf(pr: PullRequest, vararg checks: PullRequestCheck, body: String = "Adds webhooks.") =
+    PullRequestDetail(pr, body, additions = 12, deletions = 3, changedFiles = 4, checks = checks.toList())

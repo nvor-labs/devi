@@ -19,11 +19,13 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
+import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.notifications.NotificationService
 
 private val FIRST_RETRY_DELAY = 1.seconds
 private val MAX_RETRY_DELAY = 30.seconds
 private val REGISTER_TIMEOUT = 30.seconds
+private val DETAIL_TIMEOUT = 30.seconds
 
 class DeviClient(
     private val accessToken: suspend () -> String? = { null },
@@ -56,6 +58,10 @@ class DeviClient(
             retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)
         }
     }
+
+    /** [GitHubService.pullRequestDetail] over a connection of its own, giving up after 30 seconds. */
+    suspend fun pullRequestDetail(id: String): PullRequestDetail =
+        withTimeout(DETAIL_TIMEOUT) { connected { withService<GitHubService>().pullRequestDetail(id) } }
 
     /**
      * Has the server send this installation's notifications. Returns once it has taken the ID, trying again until it
