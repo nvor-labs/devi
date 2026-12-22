@@ -3,7 +3,9 @@ package org.vorkinn.devi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -44,7 +46,7 @@ internal fun AppTabs(
                         selected = tab == selected,
                         onClick = { onSelect(tab) },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.label) },
+                        label = { TabLabel(tab.label) },
                     )
                 }
             }
@@ -52,4 +54,16 @@ internal fun AppTabs(
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding)) { content() }
     }
+}
+
+/** On one line, which takes a smaller size than usual on a narrow screen or with large text. */
+@Composable
+private fun TabLabel(text: String, modifier: Modifier = Modifier) {
+    val usual = LocalTextStyle.current.fontSize
+    Text(
+        text,
+        modifier,
+        autoSize = TextAutoSize.StepBased(minFontSize = usual / 2, maxFontSize = usual),
+        maxLines = 1,
+    )
 }
