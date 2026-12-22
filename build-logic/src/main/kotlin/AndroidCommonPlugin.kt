@@ -14,43 +14,45 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 /** The SDK levels and JVM target of the Android app and the multiplatform libraries. */
 class AndroidCommonPlugin : Plugin<Project> {
-    override fun apply(target: Project): Unit = with(target) {
-        val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
-        fun version(name: String) = libs.findVersion(name).get().requiredVersion.toInt()
+    override fun apply(target: Project): Unit =
+        with(target) {
+            val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
+            fun version(name: String) = libs.findVersion(name).get().requiredVersion.toInt()
 
-        val compileSdkLevel = version("android-compileSdk")
-        val compileSdkMinorLevel = version("android-compileSdkMinor")
-        val minSdkLevel = version("android-minSdk")
-        val compileSdkVersion: CompileSdkSpec.() -> Unit = {
-            version = release(compileSdkLevel) {
-                minorApiLevel = compileSdkMinorLevel
+            val compileSdkLevel = version("android-compileSdk")
+            val compileSdkMinorLevel = version("android-compileSdkMinor")
+            val minSdkLevel = version("android-minSdk")
+            val compileSdkVersion: CompileSdkSpec.() -> Unit = {
+                version =
+                    release(compileSdkLevel) {
+                        minorApiLevel = compileSdkMinorLevel
+                    }
             }
-        }
 
-        pluginManager.withPlugin("com.android.application") {
-            extensions.configure<ApplicationExtension> {
-                compileSdk(compileSdkVersion)
-                defaultConfig.minSdk = minSdkLevel
-                compileOptions {
-                    sourceCompatibility = JavaVersion.VERSION_11
-                    targetCompatibility = JavaVersion.VERSION_11
+            pluginManager.withPlugin("com.android.application") {
+                extensions.configure<ApplicationExtension> {
+                    compileSdk(compileSdkVersion)
+                    defaultConfig.minSdk = minSdkLevel
+                    compileOptions {
+                        sourceCompatibility = JavaVersion.VERSION_11
+                        targetCompatibility = JavaVersion.VERSION_11
+                    }
+                }
+                tasks.withType<KotlinJvmCompile>().configureEach {
+                    compilerOptions.jvmTarget.set(JvmTarget.JVM_11)
                 }
             }
-            tasks.withType<KotlinJvmCompile>().configureEach {
-                compilerOptions.jvmTarget.set(JvmTarget.JVM_11)
-            }
-        }
 
-        pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
-            extensions.configure<KotlinMultiplatformExtension> {
-                targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
-                    compileSdk(compileSdkVersion)
-                    minSdk = minSdkLevel
-                    compilerOptions {
-                        jvmTarget.set(JvmTarget.JVM_11)
+            pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
+                extensions.configure<KotlinMultiplatformExtension> {
+                    targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
+                        compileSdk(compileSdkVersion)
+                        minSdk = minSdkLevel
+                        compilerOptions {
+                            jvmTarget.set(JvmTarget.JVM_11)
+                        }
                     }
                 }
             }
         }
-    }
 }

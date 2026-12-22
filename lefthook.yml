@@ -21,4 +21,7 @@ pre-commit:
       glob: "*.json"
       run: jq empty {staged_files}
 
-    # The formatting check goes here.
+    # ktfmt through Spotless, so the version is the one CI uses.
+    - name: format
+      glob: "*.{kt,kts}"
+      run: ./gradlew spotlessCheck --quiet

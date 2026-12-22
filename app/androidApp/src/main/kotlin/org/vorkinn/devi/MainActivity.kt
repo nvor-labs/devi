@@ -12,15 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.net.toUri
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationRequest
 import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
-import androidx.core.net.toUri
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
 private const val ISSUER = "https://id.vorkinn.org"
 private const val CLIENT_ID = "e319f492-918e-4955-b597-f61f1eb845a8"
@@ -29,16 +29,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var authService: AuthorizationService
     private var authState by mutableStateOf<AuthState?>(null)
 
-    private val loginLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val response = AuthorizationResponse.fromIntent(result.data!!)
-        authService.performTokenRequest(response!!.createTokenExchangeRequest()) { tokens, error ->
-            if (tokens != null) {
-                authState = AuthState(response, null).apply { update(tokens, error) }
+    private val loginLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val response = AuthorizationResponse.fromIntent(result.data!!)
+            authService.performTokenRequest(response!!.createTokenExchangeRequest()) { tokens, error ->
+                if (tokens != null) {
+                    authState = AuthState(response, null).apply { update(tokens, error) }
+                }
             }
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -62,10 +61,14 @@ class MainActivity : ComponentActivity() {
 
 internal fun signInRequest(config: AuthorizationServiceConfiguration): AuthorizationRequest =
     AuthorizationRequest.Builder(
-        config, CLIENT_ID, ResponseTypeValues.CODE,
-        "org.vorkinn.devi:/oauth2redirect".toUri(),
-        // offline_access asks for a refresh token, so reconnecting still works once the access token has expired.
-    ).setScopes("openid", "offline_access").build()
+            config,
+            CLIENT_ID,
+            ResponseTypeValues.CODE,
+            "org.vorkinn.devi:/oauth2redirect".toUri(),
+            // offline_access asks for a refresh token, so reconnecting still works once the access token has expired.
+        )
+        .setScopes("openid", "offline_access")
+        .build()
 
 /** The access token, refreshed first if it has expired. Null if that fails. */
 internal suspend fun AuthState.freshAccessToken(authService: AuthorizationService): String? =
@@ -75,6 +78,6 @@ internal suspend fun AuthState.freshAccessToken(authService: AuthorizationServic
 
 @Preview
 @Composable
-fun AppAndroidPreview() {
+private fun AppAndroidPreview() {
     PullRequestList(emptyList())
 }

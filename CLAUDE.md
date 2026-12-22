@@ -18,7 +18,10 @@ Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Com
 - `./gradlew :app:shared:testAndroidHostTest`: shared app tests.
 - `./gradlew :app:androidApp:testDebugUnitTest`: Android app tests.
 - `./gradlew :app:shared:iosSimulatorArm64Test`: iOS tests.
-- `lefthook run pre-commit --all-files`: the pre-commit checks.
+- `./gradlew spotlessApply`: format the Kotlin with ktfmt. `spotlessCheck` only checks it.
+- `./gradlew detekt`: static analysis, configured in config/detekt/detekt.yml. Fix findings rather than baselining them.
+- `./gradlew :app:androidApp:lintDebug`: Android lint of the app and the libraries it uses.
+- `lefthook run pre-commit --all-files --no-auto-install`: the pre-commit checks.
 
 ## Build
 

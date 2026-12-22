@@ -1,12 +1,12 @@
 package org.vorkinn.devi.notifications
 
-import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
 
 class InstallationsTest {
 

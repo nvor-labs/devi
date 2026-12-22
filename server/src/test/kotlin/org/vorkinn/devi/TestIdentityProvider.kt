@@ -24,8 +24,9 @@ class TestIdentityProvider : AutoCloseable {
 
     init {
         val key = keys.public as RSAPublicKey
-        val jwks = """{"keys":[{"kid":"$KEY_ID","kty":"RSA","alg":"RS256","use":"sig",""" +
-            """"n":"${key.modulus.base64Url()}","e":"${key.publicExponent.base64Url()}"}]}"""
+        val jwks =
+            """{"keys":[{"kid":"$KEY_ID","kty":"RSA","alg":"RS256","use":"sig",""" +
+                """"n":"${key.modulus.base64Url()}","e":"${key.publicExponent.base64Url()}"}]}"""
         server.createContext("/.well-known/jwks.json") { exchange ->
             val body = jwks.toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -40,13 +41,14 @@ class TestIdentityProvider : AutoCloseable {
         audience: String = CLIENT_ID,
         expiresAt: Instant = Instant.now().plusSeconds(300),
         signingKeys: KeyPair = keys,
-    ): String = JWT.create()
-        .withKeyId(KEY_ID)
-        .withIssuer(issuer)
-        .withAudience(audience)
-        .withSubject("test-user")
-        .withExpiresAt(expiresAt)
-        .sign(Algorithm.RSA256(null, signingKeys.private as RSAPrivateKey))
+    ): String =
+        JWT.create()
+            .withKeyId(KEY_ID)
+            .withIssuer(issuer)
+            .withAudience(audience)
+            .withSubject("test-user")
+            .withExpiresAt(expiresAt)
+            .sign(Algorithm.RSA256(null, signingKeys.private as RSAPrivateKey))
 
     override fun close() = server.stop(0)
 

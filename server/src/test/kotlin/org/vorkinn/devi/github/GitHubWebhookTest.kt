@@ -23,15 +23,15 @@ class GitHubWebhookTest {
     fun `a comment on a pull request names it`() =
         assertChanges("""{ "issue": { "number": 7, "pull_request": {} }, $devi }""", one(7))
 
-    @Test
-    fun `a comment on an issue changes nothing`() =
-        assertChanges("""{ "issue": { "number": 7 }, $devi }""")
+    @Test fun `a comment on an issue changes nothing`() = assertChanges("""{ "issue": { "number": 7 }, $devi }""")
 
     @Test
-    fun `a check run names its pull requests`() = assertChanges(
-        """{ "check_run": { "pull_requests": [ { "number": 7 }, { "number": 8 } ] }, $devi }""",
-        one(7), one(8),
-    )
+    fun `a check run names its pull requests`() =
+        assertChanges(
+            """{ "check_run": { "pull_requests": [ { "number": 7 }, { "number": 8 } ] }, $devi }""",
+            one(7),
+            one(8),
+        )
 
     @Test
     fun `a check suite names its pull requests`() =
@@ -41,18 +41,17 @@ class GitHubWebhookTest {
     fun `a check without pull requests, as from a fork, changes the whole list`() =
         assertChanges("""{ "check_run": { "pull_requests": [] }, $devi }""", Change.All)
 
-    @Test
-    fun `a push changes the whole list`() =
-        assertChanges("""{ "ref": "refs/heads/main", $devi }""", Change.All)
+    @Test fun `a push changes the whole list`() = assertChanges("""{ "ref": "refs/heads/main", $devi }""", Change.All)
 
     @Test
     fun `an event without a repository changes the whole list`() =
         assertChanges("""{ "action": "added", "installation": { "id": 1 } }""", Change.All)
 
     @Test
-    fun `another owner's repository changes nothing`() = assertChanges(
-        """{ "pull_request": { "number": 7 }, "repository": { "name": "devi", "owner": { "login": "someone" } } }""",
-    )
+    fun `another owner's repository changes nothing`() =
+        assertChanges(
+            """{ "pull_request": { "number": 7 }, "repository": { "name": "devi", "owner": { "login": "someone" } } }"""
+        )
 
     @Test
     fun `a delivery without a signature is refused`() =
@@ -95,10 +94,13 @@ class GitHubWebhookTest {
         lateinit var status: HttpStatusCode
         testApplication {
             routing { gitHubWebhook(SECRET) { changes += it } }
-            status = client.post("/webhooks/github") {
-                signature?.let { header("X-Hub-Signature-256", it) }
-                setBody(body)
-            }.status
+            status =
+                client
+                    .post("/webhooks/github") {
+                        signature?.let { header("X-Hub-Signature-256", it) }
+                        setBody(body)
+                    }
+                    .status
         }
         return status to changes
     }

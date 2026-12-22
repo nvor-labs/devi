@@ -9,6 +9,11 @@ import io.ktor.client.request.setBody
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.testing.testApplication
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -26,14 +31,9 @@ import org.vorkinn.devi.github.enqueuePullRequest
 import org.vorkinn.devi.github.enqueueSearchResult
 import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.pullRequestJson
+import org.vorkinn.devi.github.sign
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
-import org.vorkinn.devi.github.sign
-import kotlin.io.path.createTempDirectory
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 class ApplicationTest {
 
@@ -58,22 +58,26 @@ class ApplicationTest {
         }
         val rpcClient = createClient {
             installKrpc { serialization { json() } }
-        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
-
-        val received = withTimeout(10.seconds) {
-            rpcClient.withService<GitHubService>().pullRequests()
-                .map { prs -> prs.map { it.number } }
-                // Clients see an empty list until the first fetch that succeeds.
-                .dropWhile { it.isEmpty() }
-                .onEach {
-                    if (it == listOf(1)) {
-                        gitHub.enqueue(serverError)
-                        gitHub.enqueueSearchResult(pullRequestJson(number = 2))
-                    }
-                }
-                .take(2)
-                .toList()
         }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val received =
+            withTimeout(10.seconds) {
+                rpcClient
+                    .withService<GitHubService>()
+                    .pullRequests()
+                    .map { prs -> prs.map { it.number } }
+                    // Clients see an empty list until the first fetch that succeeds.
+                    .dropWhile { it.isEmpty() }
+                    .onEach {
+                        if (it == listOf(1)) {
+                            gitHub.enqueue(serverError)
+                            gitHub.enqueueSearchResult(pullRequestJson(number = 2))
+                        }
+                    }
+                    .take(2)
+                    .toList()
+            }
 
         assertEquals(listOf(listOf(1), listOf(2)), received)
     }
@@ -96,28 +100,34 @@ class ApplicationTest {
         }
         val rpcClient = createClient {
             installKrpc { serialization { json() } }
-        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
-        val delivery = """
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+        val delivery =
+            """
             { "pull_request": { "number": 1 }, "repository": { "name": "devi", "owner": { "login": "nvor-labs" } } }
         """
 
-        val received = withTimeout(10.seconds) {
-            rpcClient.withService<GitHubService>().pullRequests()
-                .map { prs -> prs.map { it.title } }
-                .dropWhile { it.isEmpty() }
-                .onEach {
-                    if (it == listOf("Add webhooks")) {
-                        gitHub.enqueuePullRequest(pullRequestJson(number = 1, title = "Renamed"))
-                        val response = client.post("/webhooks/github") {
-                            header("X-Hub-Signature-256", sign(delivery))
-                            setBody(delivery)
+        val received =
+            withTimeout(10.seconds) {
+                rpcClient
+                    .withService<GitHubService>()
+                    .pullRequests()
+                    .map { prs -> prs.map { it.title } }
+                    .dropWhile { it.isEmpty() }
+                    .onEach {
+                        if (it == listOf("Add webhooks")) {
+                            gitHub.enqueuePullRequest(pullRequestJson(number = 1, title = "Renamed"))
+                            val response =
+                                client.post("/webhooks/github") {
+                                    header("X-Hub-Signature-256", sign(delivery))
+                                    setBody(delivery)
+                                }
+                            assertEquals(HttpStatusCode.Accepted, response.status)
                         }
-                        assertEquals(HttpStatusCode.Accepted, response.status)
                     }
-                }
-                .take(2)
-                .toList()
-        }
+                    .take(2)
+                    .toList()
+            }
 
         assertEquals(listOf(listOf("Add webhooks"), listOf("Renamed")), received)
     }
@@ -137,11 +147,11 @@ class ApplicationTest {
         }
         val rpcClient = createClient {
             installKrpc { serialization { json() } }
-        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
 
         withTimeout(10.seconds) { rpcClient.withService<NotificationService>().register("phone") }
 
         assertEquals(setOf("phone"), Installations(file).all())
     }
-
 }

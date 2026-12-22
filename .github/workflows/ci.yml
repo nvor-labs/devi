@@ -96,6 +96,11 @@ jobs:
             wf_ios:
               - '.github/workflows/ci-ios.yml'
 
+  lint:
+    uses: ./.github/workflows/ci-lint.yml
+    secrets:
+      GRADLE_CACHE_ENCRYPTION_KEY: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
+
   server:
     needs: [ changes ]
     if: needs.changes.outputs.run_server == 'true'

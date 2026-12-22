@@ -1,6 +1,9 @@
 package org.vorkinn.devi.github
 
 import com.apollographql.apollo.exception.ApolloException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -9,9 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 private const val MAX_RETRIES = 3
 
@@ -52,9 +52,11 @@ class PullRequestStore(
             delay(coalesceDelay)
             val requests = generateSequence(first) { queue.tryReceive().getOrNull() }.toList()
             // Each change once, the whole list first: a single pull request's own answer is newer than the search's.
-            requests.groupBy { it.change }
+            requests
+                .groupBy { it.change }
                 .mapValues { (_, same) -> same.minOf { it.retries } }
-                .entries.sortedBy { it.key != Change.All }
+                .entries
+                .sortedBy { it.key != Change.All }
                 .forEach { (change, retries) ->
                     // GitHub works this out only when asked, and sends no event once it has.
                     if (fetch(change) && retries < MAX_RETRIES) {
@@ -69,15 +71,16 @@ class PullRequestStore(
 
     /** Returns whether an open pull request it fetched doesn't yet say whether it can be merged. */
     private suspend fun fetch(change: Change): Boolean {
-        val fetched = try {
-            when (change) {
-                Change.All -> gitHub.getOpenPullRequests().filter { it.isOpen }.also { prs.value = it }
-                is Change.One -> listOfNotNull(update(change))
+        val fetched =
+            try {
+                when (change) {
+                    Change.All -> gitHub.getOpenPullRequests().filter { it.isOpen }.also { prs.value = it }
+                    is Change.One -> listOfNotNull(update(change))
+                }
+            } catch (e: ApolloException) {
+                log.error("Couldn't fetch {}, keeping what there was", change, e)
+                return false
             }
-        } catch (e: ApolloException) {
-            log.error("Couldn't fetch {}, keeping what there was", change, e)
-            return false
-        }
         return fetched.any { it.mergeableState == PullRequestMergeableState.UNKNOWN }
     }
 
@@ -87,13 +90,15 @@ class PullRequestStore(
         val path = "/${change.owner}/${change.repo}/pull/${change.number}"
         val list = prs.value
         val index = list.indexOfFirst { it.url.endsWith(path, ignoreCase = true) }
-        prs.value = when {
-            pr == null -> list.filterIndexed { i, _ -> i != index }
-            index < 0 -> listOf(pr) + list
-            else -> list.toMutableList().apply { set(index, pr) }
-        }
+        prs.value =
+            when {
+                pr == null -> list.filterIndexed { i, _ -> i != index }
+                index < 0 -> listOf(pr) + list
+                else -> list.toMutableList().apply { set(index, pr) }
+            }
         return pr
     }
 
-    private val PullRequest.isOpen get() = state == PullRequestState.OPEN || state == PullRequestState.DRAFT
+    private val PullRequest.isOpen
+        get() = state == PullRequestState.OPEN || state == PullRequestState.DRAFT
 }
