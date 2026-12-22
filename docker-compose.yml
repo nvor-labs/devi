@@ -38,6 +38,9 @@ services:
       # The Tailscale OAuth client which the server lists the tailnet's machines with. It may only read them.
       TAILSCALE_CLIENT_ID: ${DEVI_TAILSCALE_CLIENT_ID:?the ID of the Tailscale OAuth client}
       TAILSCALE_CLIENT_SECRET: ${DEVI_TAILSCALE_CLIENT_SECRET:?the secret of the Tailscale OAuth client}
+      # The broker below, where the server publishes the answers to other apps' notifications.
+      NOTIFY_MQTT_HOST: mqtt
+      NOTIFY_MQTT_PASSWORD: ${DEVI_MQTT_PASSWORD:?the password of devi on the answers' broker}
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,
@@ -76,8 +79,54 @@ services:
         max-size: 10m
         max-file: "3"
 
+  # Where the answers to other apps' notifications wait for them, at devi/notifications/<id>/response. As with /notify
+  # there is no token: whatever can reach it reads every answer, and nothing else. Only the server, as devi, publishes.
+  # So like 8081 it may never be on more than the loopback, or go through Caddy. Containers on the edge network use
+  # devi-mqtt:1883.
+  mqtt:
+    image: eclipse-mosquitto:2.1.4-alpine
+    restart: unless-stopped
+    environment:
+      DEVI_PASSWORD: ${DEVI_MQTT_PASSWORD:?the password of devi on the answers' broker}
+    # Mosquitto's own way in drops root once the files are its own. The answers are kept on the volume for a week.
+    command:
+      - sh
+      - -c
+      - |
+        cd /mosquitto/config
+        mosquitto_passwd -b -c passwords devi "$$DEVI_PASSWORD"
+        printf 'topic read devi/notifications/+/response\n\nuser devi\ntopic write devi/notifications/+/response\n' > acl
+        printf 'listener 1883\nallow_anonymous true\npassword_file /mosquitto/config/passwords\n' > devi.conf
+        printf 'acl_file /mosquitto/config/acl\npersistence true\npersistence_location /mosquitto/data/\n' >> devi.conf
+        chown mosquitto passwords acl
+        chmod 600 passwords acl
+        exec mosquitto -c devi.conf
+    ports:
+      - "127.0.0.1:1884:1883"
+    networks:
+      default:
+      edge:
+        aliases: [ devi-mqtt ]
+    volumes:
+      - mqtt:/mosquitto/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [ "CMD", "nc", "-z", "127.0.0.1", "1883" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   data:
+  mqtt:
 
 networks:
   edge:

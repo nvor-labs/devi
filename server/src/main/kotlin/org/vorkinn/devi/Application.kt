@@ -51,6 +51,8 @@ import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.hosts.HostServiceImpl
 import org.vorkinn.devi.hosts.TailscaleClient
 import org.vorkinn.devi.hosts.tailscaleClient
+import org.vorkinn.devi.notifications.AnswerBroker
+import org.vorkinn.devi.notifications.AnswerPublisher
 import org.vorkinn.devi.notifications.ContainerWatcher
 import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
@@ -59,6 +61,7 @@ import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.NotificationServiceImpl
 import org.vorkinn.devi.notifications.RateLimit
 import org.vorkinn.devi.notifications.Subject
+import org.vorkinn.devi.notifications.answerBroker
 import org.vorkinn.devi.notifications.notify
 import org.vorkinn.devi.releases.ReleaseClient
 import org.vorkinn.devi.releases.ReleaseService
@@ -106,13 +109,14 @@ fun Application.module(
     fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
     deviceBrokers: Map<DeviceEnvironment, DeviceBroker> = deviceBrokers(System.getenv()),
     restartHosts: Map<DeviceEnvironment, RestartHost> = restartHosts(System.getenv()),
+    answerBroker: AnswerBroker? = answerBroker(System.getenv()),
     tailscale: TailscaleClient? = tailscaleClient(System.getenv()),
 ) {
     configureAuth(oidcIssuer, oidcClientId)
     val installations = Installations(installationsFile)
     // Without a key, as when running locally, nothing is sent.
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
-    val centre = NotificationCentre(notificationsFile, dismiss = { sender?.dismiss(it) }, push = { sender?.send(it) })
+    val centre = notificationCentre(notificationsFile, sender, answerBroker)
     val store =
         PullRequestStore(
             gitHubClient,
@@ -166,6 +170,23 @@ fun Application.module(
         // By the port the connection came in on, whatever its headers say.
         localPort(notifyPort) { notify(RateLimit(MAX_PER_SENDER, 1.minutes), centre::add, centre::cancel) }
     }
+}
+
+/** The centre, which tells the phones through [sender] and whoever asked through [answerBroker], where there is one. */
+private fun Application.notificationCentre(
+    file: Path?,
+    sender: FcmSender?,
+    answerBroker: AnswerBroker?,
+): NotificationCentre {
+    // Without a broker, as when running locally, the answers stay in the app.
+    val answers = answerBroker?.let(::AnswerPublisher)
+    answers?.let { launch { it.run() } }
+    return NotificationCentre(
+        file,
+        answered = { answers?.publish(it) },
+        dismiss = { sender?.dismiss(it) },
+        push = { sender?.send(it) },
+    )
 }
 
 fun Application.configureAuth(issuer: String, clientId: String) {
