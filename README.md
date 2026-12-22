@@ -73,10 +73,13 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Secrets** live in OpenBao. [secrets-map.json](./secrets-map.json) says where each one is; the server's own are the
   client ID, private key and webhook secret of its GitHub App, at `secret/devi/github-app`. The workflow reads them when
   it deploys, so run it again after changing one.
+- **Permissions:** the GitHub App needs read access to checks and commit statuses, and read and write access to pull
+  requests and contents, which merging from the app uses. It should have read and write access to workflows too: without
+  it GitHub is likely to refuse to merge a pull request which changes `.github/workflows`, going by others' reports
+  rather than GitHub's docs.
 - **Webhooks:** the GitHub App sends them to `https://devi.vorkinn.org/webhooks/github`, and the server refetches what
-  changed. It needs read access to pull requests, checks, commit statuses and contents, and these events: Pull request,
-  Pull request review, Pull request review comment, Pull request review thread, Issue comment, Check run, Check suite,
-  Status and Push. The server also fetches every open pull request each 15 minutes, for any delivery it missed. To run
+  changed. It needs these events: Pull request, Pull request review, Pull request review comment, Pull request review
+  thread, Issue comment, Check run, Check suite, Status and Push. The server also fetches every open pull request each 15 minutes, for any delivery it missed. To run
   the endpoint locally, set `GITHUB_WEBHOOK_SECRET`.
 - **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't

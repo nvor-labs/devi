@@ -60,7 +60,7 @@ fun Application.module(
                 rpcConfig {
                     serialization { json() }
                 }
-                registerService<GitHubService> { GitHubServiceImpl(store.pullRequests) }
+                registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }

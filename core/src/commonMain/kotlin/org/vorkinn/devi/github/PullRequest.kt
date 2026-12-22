@@ -23,5 +23,7 @@ data class PullRequest(
     val mergeStateStatus: PullRequestMergeStateStatus,
     val autoMergeRequestEnabledAt: Instant?,
     val viewerCanEnableAutoMerge: Boolean,
+    /** Worked out by the server, so every client offers the same. */
+    val mergeAction: MergeAction,
     val updatedAt: Instant,
 )

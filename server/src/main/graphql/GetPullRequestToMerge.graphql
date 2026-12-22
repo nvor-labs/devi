@@ -1,0 +1,12 @@
+query GetPullRequestToMerge($id: ID!) {
+    node(id: $id) {
+        ... on PullRequest {
+            ...PullRequestFields
+            repository {
+                squashMergeAllowed
+                mergeCommitAllowed
+                rebaseMergeAllowed
+            }
+        }
+    }
+}
