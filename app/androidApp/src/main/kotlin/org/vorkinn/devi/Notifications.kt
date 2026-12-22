@@ -13,9 +13,10 @@ private const val CHANNEL = "pull-requests"
 
 /** Shows a data message from the server: its title, its text, and the pull request's page to open when tapped. */
 internal fun showNotification(context: Context, data: Map<String, String>) {
-    val title = data["title"] ?: return
-    val body = data["body"] ?: return
-    val url = data["url"]?.takeIf { it.startsWith("https://") } ?: return
+    val title = data["title"]
+    val body = data["body"]
+    val url = data["url"]?.takeIf { it.startsWith("https://") }
+    if (title == null || body == null || url == null) return
 
     val manager = context.getSystemService(NotificationManager::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
