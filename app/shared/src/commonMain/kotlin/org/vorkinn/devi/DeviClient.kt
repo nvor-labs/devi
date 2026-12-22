@@ -10,6 +10,7 @@ import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceService
+import org.vorkinn.devi.devices.ScreenshotResult
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
@@ -22,6 +23,9 @@ import org.vorkinn.devi.releases.StartResult
 
 private val DETAIL_TIMEOUT = 30.seconds
 private val ANSWER_TIMEOUT = 30.seconds
+
+/** Longer than the server waits for the tablet, for the picture to come over too. */
+private val SCREENSHOT_TIMEOUT = 30.seconds
 
 private val NOT_KNOWN_TO_HAVE_STARTED =
     StartResult.Refused(
@@ -47,6 +51,11 @@ class DeviClient(
 
     /** The tablets of every environment, for as long as this is collected. */
     fun devices(): Flow<List<Device>> = server.following { withService<DeviceService>().devices() }
+
+    /** Has the server take a picture of a tablet's screen, as [DeviceService.screenshot] describes. */
+    suspend fun screenshot(id: String): ScreenshotResult =
+        server.askedOnce(SCREENSHOT_TIMEOUT) { withService<DeviceService>().screenshot(id) }
+            ?: ScreenshotResult.Refused("No answer from the server")
 
     /** The containers on every environment's host, for as long as this is collected. */
     fun containers(): Flow<List<Container>> = server.following { withService<ContainerService>().containers() }

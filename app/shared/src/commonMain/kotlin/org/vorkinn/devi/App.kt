@@ -51,7 +51,8 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
                 onMerge = { id, headRefOid -> confirmed.async { client.merge(id, headRefOid) }.await() },
                 onBack = place::back,
             )
-        place.openDeviceId != null -> DeviceDetailScreen(place.openDevice(devices), onBack = place::back)
+        place.openDeviceId != null ->
+            DeviceDetailScreen(place.openDevice(devices), onBack = place::back, onScreenshot = client::screenshot)
         place.alertsOpen -> OpenAlerts(alerts, prs, place)
         else ->
             AppTabs(place.tab, onSelect = { place.tab = it }, onAlertsOpen = { place.show(Destination.Alerts) }) {

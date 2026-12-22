@@ -128,8 +128,33 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   restart every container it lists, in production too, and Devi's own, which leaves the app without an answer. Each
   host's address and public key are in docker-compose.yml. To restart containers when running locally, set
   `COUNTDOWN_DEV_SSH_HOST`, `COUNTDOWN_DEV_SSH_HOST_KEY` and `RESTART_SSH_PRIVATE_KEY_BASE64`.
+- **Screenshots of tablets:** the button on a tablet's page has the server sign in to its Pi over
+  [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `admin`, and run the `kiosk-screenshot` which every
+  tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. There is no key, as Tailscale lets
+  the server in for running on nikolai-server. Everyone who can sign in to the app can take one, and it can show what
+  someone plays, their stops or a sign-in code, so tell whoever has the tablet. The server finds the right Pi by asking
+  all those with `tag:kiosk` which are online. This has to be set up by hand, in this order:
+
+  1. In [Tailscale's access rules](https://login.tailscale.com/admin/acls), let nikolai-server and your own devices reach
+     port 22 of `tag:kiosk`, unless a rule does already, and sign in there. The source is the account which
+     nikolai-server is signed in to Tailscale with, or its tag if it has one. Yours has to be there too, or you can no
+     longer reach the tablets over the tailnet with SSH after the next step. The action can't be `check`, as nobody is
+     there to answer it:
+
+     ```json
+     "ssh": [{ "action": "accept", "src": ["<account or tag>"], "dst": ["tag:kiosk"], "users": ["admin"] }]
+     ```
+
+  2. Run `sudo tailscale set --ssh` on each tablet, and again after a factory reset or a new flash. It cuts off SSH
+     connections which are open over the tailnet. From then on Tailscale answers SSH there by the rules above, whatever
+     keys the tablet has. SSH over the local network stays as it is. A tablet which was logged out of the tailnet may not
+     join again by itself after this, as `tailscale up` can refuse to run without `--ssh`: then run
+     `sudo tailscale up --ssh` on it.
+
+  The rules can't limit a login to one command, so whatever runs on nikolai-server can then do everything as root on the
+  tablets, as can every other device the source covers.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
-  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, and the phone has to be on the
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH, and the phone has to be on the
   tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
   OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
   and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.

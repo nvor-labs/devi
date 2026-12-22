@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceStatus
 import org.vorkinn.devi.devices.DeviceVitals
+import org.vorkinn.devi.devices.ScreenshotResult
 
 private const val MB_PER_GB = 1000
 private const val MB_PER_TENTH_OF_GB = 100
@@ -45,12 +47,14 @@ private const val MB_PER_TENTH_OF_GB = 100
  * Everything a tablet has reported.
  *
  * @param device null until the first list arrives
+ * @param onScreenshot takes a picture of the screen of the tablet with an ID
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceDetailScreen(
     device: Device?,
     onBack: () -> Unit,
+    onScreenshot: suspend (id: String) -> ScreenshotResult,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.System,
 ) {
@@ -74,6 +78,8 @@ fun DeviceDetailScreen(
                 CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading" })
             } else {
                 Report(device, now)
+                // Each tablet has its own, and what is still being taken of another is dropped.
+                key(device.id) { ScreenshotSection(device, onScreenshot, clock) }
                 device.status?.let { Status(it) }
                 device.vitals?.let { Vitals(it) }
                 if (device.status == null || device.vitals == null) {

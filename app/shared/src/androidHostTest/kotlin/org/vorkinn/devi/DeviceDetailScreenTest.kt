@@ -28,7 +28,7 @@ class DeviceDetailScreenTest {
 
     private fun show(device: Device) {
         val clock = compose.mainClock.testClock()
-        compose.setContent { DeviceDetailScreen(device, onBack = {}, clock = clock) }
+        compose.setContent { DeviceDetailScreen(device, onBack = {}, onScreenshot = NO_SCREENSHOT, clock = clock) }
     }
 
     private fun assertRow(label: String, value: String) {
@@ -142,7 +142,7 @@ class DeviceDetailScreenTest {
     @Test
     fun `the back arrow goes back`() {
         var backs = 0
-        compose.setContent { DeviceDetailScreen(tablet(), onBack = { backs++ }) }
+        compose.setContent { DeviceDetailScreen(tablet(), onBack = { backs++ }, onScreenshot = NO_SCREENSHOT) }
 
         compose.onNodeWithContentDescription("Back").performClick()
 

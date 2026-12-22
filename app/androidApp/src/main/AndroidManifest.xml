@@ -24,7 +24,9 @@
             </intent-filter>
         </service>
 
+        <!-- Compose lays itself out anew when the phone is rotated, which keeps a tablet's screenshot and the sign-in. -->
         <activity
+                android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize"
                 android:exported="true"
                 android:name=".MainActivity">
             <intent-filter>

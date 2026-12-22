@@ -102,6 +102,15 @@ class DevicesTabTest {
     }
 
     @Test
+    fun `asks the server for a screenshot of the open tablet`() = withDevicesTab {
+        compose.onNodeWithText("Kitchen").performClick()
+
+        compose.onNodeWithText("Take screenshot").performClick()
+
+        waitFor("No screenshot of 1")
+    }
+
+    @Test
     fun `the open tablet follows updates, until it is removed`() = withDevicesTab {
         compose.onNodeWithText("Kitchen").performClick()
 
