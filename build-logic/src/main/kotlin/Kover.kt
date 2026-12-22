@@ -8,9 +8,19 @@ internal fun Project.configureKover() {
     extensions.configure<KoverProjectExtension> {
         currentProject {
             instrumentation {
-                // Robolectric and the rest of the Android framework it loads, which no report shows. Kover already
-                // leaves out android.* and com.android.* itself.
-                excludedClasses.addAll("org.robolectric.*", "libcore.*", "dalvik.*")
+                // What the tests load but no report shows: Robolectric, the Android framework, AndroidX and the
+                // generated R and BuildConfig classes.
+                excludedClasses.addAll(
+                    "org.robolectric.*",
+                    "android.*",
+                    "androidx.*",
+                    "com.android.*",
+                    "libcore.*",
+                    "dalvik.*",
+                    "*.R",
+                    "*.R\$*",
+                    "*.BuildConfig",
+                )
             }
         }
         reports {
