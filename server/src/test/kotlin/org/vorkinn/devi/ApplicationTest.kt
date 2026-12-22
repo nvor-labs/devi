@@ -3,6 +3,10 @@ package org.vorkinn.devi
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.flow.dropWhile
@@ -17,9 +21,12 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
+import org.vorkinn.devi.github.SECRET
+import org.vorkinn.devi.github.enqueuePullRequest
 import org.vorkinn.devi.github.enqueueSearchResult
 import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.pullRequestJson
+import org.vorkinn.devi.github.sign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
@@ -43,6 +50,7 @@ class ApplicationTest {
                 refreshInterval = 50.milliseconds,
                 oidcIssuer = identityProvider.issuer,
                 oidcClientId = CLIENT_ID,
+                coalesceDelay = 10.milliseconds,
             )
         }
         val rpcClient = createClient {
@@ -65,5 +73,49 @@ class ApplicationTest {
         }
 
         assertEquals(listOf(listOf(1), listOf(2)), received)
+    }
+
+    @Test
+    fun `a signed webhook delivery reaches clients over RPC without a token`() = testApplication {
+        val gitHub = MockServer()
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+        val apolloClient = gitHubApolloClient("test-token", gitHub.url())
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(apolloClient),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                webhookSecret = SECRET,
+                coalesceDelay = 10.milliseconds,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
+        val delivery = """
+            { "pull_request": { "number": 1 }, "repository": { "name": "devi", "owner": { "login": "nvor-labs" } } }
+        """
+
+        val received = withTimeout(10.seconds) {
+            rpcClient.withService<GitHubService>().pullRequests()
+                .map { prs -> prs.map { it.title } }
+                .dropWhile { it.isEmpty() }
+                .onEach {
+                    if (it == listOf("Add webhooks")) {
+                        gitHub.enqueuePullRequest(pullRequestJson(number = 1, title = "Renamed"))
+                        val response = client.post("/webhooks/github") {
+                            header("X-Hub-Signature-256", sign(delivery))
+                            setBody(delivery)
+                        }
+                        assertEquals(HttpStatusCode.Accepted, response.status)
+                    }
+                }
+                .take(2)
+                .toList()
+        }
+
+        assertEquals(listOf(listOf("Add webhooks"), listOf("Renamed")), received)
     }
 }
