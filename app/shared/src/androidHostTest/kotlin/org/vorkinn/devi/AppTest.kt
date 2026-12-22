@@ -12,6 +12,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -71,7 +72,7 @@ class AppTest {
     @Test
     fun `keeps the last pull requests while reconnecting`() {
         val port = freePort()
-        val client = DeviClient({ TOKEN }, serverUrl(port))
+        val client = DeviClient({ TOKEN }, serverUrl(port), firstRetryDelay = 50.milliseconds)
 
         withServer(MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))), port) {
             compose.setContent { App(client) }

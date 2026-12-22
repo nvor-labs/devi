@@ -26,7 +26,7 @@ class NotificationClient internal constructor(private val server: ServerConnecti
      */
     @Suppress("TooGenericExceptionCaught") // Whatever fails, it has to be tried again.
     suspend fun register(installationId: String) {
-        var retryDelay = FIRST_RETRY_DELAY
+        var retryDelay = server.firstRetryDelay
         while (true) {
             try {
                 withTimeout(REGISTER_TIMEOUT) {

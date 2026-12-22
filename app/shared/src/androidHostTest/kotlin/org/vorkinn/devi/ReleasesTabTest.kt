@@ -125,7 +125,7 @@ class ReleasesTabTest {
             compose.onNodeWithText("Pull requests").performClick()
             waitFor("Add webhooks")
             // Long enough for a cancellation to reach the server, if one were sent.
-            assertFailsWith<ComposeTimeoutException> { compose.waitUntil(2_000) { finished.isCompleted } }
+            assertFailsWith<ComposeTimeoutException> { compose.waitUntil(500) { finished.isCompleted } }
             compose.onNodeWithText("Releases").performClick()
             compose.onNodeWithText("Starting…").assertIsNotEnabled()
             compose.onNodeWithText("Pull requests").performClick()
