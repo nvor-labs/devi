@@ -25,9 +25,21 @@ internal fun StatusDot(color: Color, description: String, modifier: Modifier = M
     Box(modifier.size(10.dp).background(color, CircleShape).semantics { contentDescription = description })
 }
 
+/** @param accent for the one among its neighbours which matters most, as the version in production does */
 @Composable
-internal fun Badge(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.labelMedium)
+internal fun Badge(text: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text,
+        modifier
+            .background(
+                if (accent) colors.primaryContainer else colors.surfaceContainerHigh,
+                MaterialTheme.shapes.small,
+            )
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        color = if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+    )
 }
 
 /** A badge which stands out from the others, for what needs a look. */
@@ -36,8 +48,8 @@ internal fun AlertBadge(text: String, severe: Boolean, modifier: Modifier = Modi
     Text(
         text,
         modifier
-            .background(if (severe) BAD_COLOR else WARNING_COLOR, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .background(if (severe) BAD_COLOR else WARNING_COLOR, MaterialTheme.shapes.small)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         color = if (severe) Color.White else Color.Black,
         style = MaterialTheme.typography.labelMedium,
     )
