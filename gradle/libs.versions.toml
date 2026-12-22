@@ -31,6 +31,8 @@ jsch = "2.28.9"
 spotless = "8.12.0"
 google-services = "4.6.0"
 logback = "1.6.10"
+markdown = "0.7.17"
+markdownRenderer = "0.46.0"
 robolectric = "4.18.1"
 snakeyaml-engine = "3.2"
 testcontainers = "2.0.5"
@@ -86,6 +88,9 @@ ktor-serverCore = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor
 ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }
 ktor-serverTestHost = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
+markdownRenderer = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "markdownRenderer" }
+markdownRenderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]

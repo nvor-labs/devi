@@ -141,7 +141,7 @@ private fun ColumnScope.ChecksAndDescription(detail: PullRequestDetail) {
     if (detail.checks.isEmpty()) Text("No checks")
     detail.checks.forEach { CheckRow(it) }
     HorizontalDivider()
-    Text(detail.body.ifBlank { "No description" })
+    if (detail.body.isBlank()) Text("No description") else PullRequestDescription(detail.body)
 }
 
 @Composable

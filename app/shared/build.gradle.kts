@@ -55,6 +55,9 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.kotlinx.rpc.krpc.ktor.client)
             implementation(libs.kotlinx.rpc.krpc.serialization.json)
+            implementation(libs.markdown)
+            implementation(libs.markdownRenderer.asProvider())
+            implementation(libs.markdownRenderer.m3)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
