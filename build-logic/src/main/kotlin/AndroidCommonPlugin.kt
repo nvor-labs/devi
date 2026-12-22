@@ -5,6 +5,7 @@ import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.withType
@@ -27,6 +28,11 @@ class AndroidCommonPlugin : Plugin<Project> {
                     release(compileSdkLevel) {
                         minorApiLevel = compileSdkMinorLevel
                     }
+            }
+
+            // Robolectric only creates the Application for the tests which use it.
+            tasks.withType<Test>().configureEach {
+                systemProperty("robolectric.lazyApplication", "ON")
             }
 
             pluginManager.withPlugin("com.android.application") {
