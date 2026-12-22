@@ -19,7 +19,11 @@ import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequestStore
 import org.vorkinn.devi.github.gitHubWebhook
 import org.vorkinn.devi.github.gitHubApolloClient
+import org.vorkinn.devi.notifications.Installations
+import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.NotificationServiceImpl
 import java.net.URI
+import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -38,9 +42,12 @@ fun Application.module(
     oidcClientId: String = requireNotNull(System.getenv("OIDC_CLIENT_ID")) { "OIDC_CLIENT_ID isn't set" },
     webhookSecret: String? = System.getenv("GITHUB_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() },
     coalesceDelay: Duration = 1.seconds,
+    installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
 ) {
     configureAuth(oidcIssuer, oidcClientId)
     val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay)
+
+    val installations = Installations(installationsFile)
 
     install(Krpc)
     launch { store.run() }
@@ -51,6 +58,7 @@ fun Application.module(
                     serialization { json() }
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests) }
+                registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }
         // Signed by GitHub rather than sent with a token. Without a secret, as when running locally, there is no route.
