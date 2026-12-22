@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.util.Base64
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,6 +25,8 @@ import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
 
 private const val SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+
+private val REQUEST_TIMEOUT = 30.seconds
 
 /**
  * Sends notifications to every installation through Firebase Cloud Messaging, one after another, apart from whoever
@@ -48,7 +51,7 @@ class FcmSender(
 
     suspend fun run() {
         HttpClient(CIO) {
-                install(HttpTimeout) { requestTimeoutMillis = 30_000 }
+                install(HttpTimeout) { requestTimeoutMillis = REQUEST_TIMEOUT.inWholeMilliseconds }
             }
             .use { client ->
                 for (notification in queue) {
@@ -57,6 +60,7 @@ class FcmSender(
             }
     }
 
+    @Suppress("TooGenericExceptionCaught") // Nothing may end the loop which sends the rest.
     private suspend fun send(client: HttpClient, id: String, notification: Notification) {
         try {
             val token =
