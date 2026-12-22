@@ -208,7 +208,7 @@ class DeviClientTest {
 
         withServer(flowOf(emptyList()), register = register) { url ->
             runBlocking {
-                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).register("phone") }
+                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).notifications.register("phone") }
             }
         }
 

@@ -110,19 +110,19 @@ class ContainersTabTest {
 
     @Test
     fun `shows an environment's containers when asked to, in place of an open pull request`() {
-        var containersOf by mutableStateOf<DeviceEnvironment?>(null)
+        var destination by mutableStateOf<Destination?>(null)
         withServer(MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))), containers = containers) { url ->
             val client = DeviClient({ TOKEN }, url)
-            compose.setContent { App(client, containersOf, onContainersShow = { containersOf = null }) }
+            compose.setContent { App(client, destination, onDestinationShow = { destination = null }) }
             waitFor("Add webhooks")
             compose.onNodeWithText("Add webhooks").performClick()
             compose.waitUntilAtLeastOneExists(hasContentDescription("Back"), 10_000)
 
-            containersOf = DeviceEnvironment.DEV
+            destination = Destination.Containers(DeviceEnvironment.DEV)
 
             waitFor("sonarr")
             compose.onNodeWithText("Dev").assertIsSelected()
-            assertNull(containersOf)
+            assertNull(destination)
         }
     }
 

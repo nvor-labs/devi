@@ -29,7 +29,6 @@ import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
-import org.vorkinn.devi.devices.DeviceEnvironment
 
 private const val ISSUER = "https://id.vorkinn.org"
 private const val CLIENT_ID = "e319f492-918e-4955-b597-f61f1eb845a8"
@@ -38,8 +37,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var authService: AuthorizationService
     private var authState by mutableStateOf<AuthState?>(null)
 
-    /** The environment whose containers to show, until the UI does. */
-    private var containersOf by mutableStateOf<DeviceEnvironment?>(null)
+    /** What the tapped notification leads to, until the UI shows it. */
+    private var destination by mutableStateOf<Destination?>(null)
 
     private val loginLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -56,7 +55,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         authService = AuthorizationService(this)
         // The intent stays the same when Android brings the activity back.
-        if (savedInstanceState == null) containersOf = intent.containersOf
+        if (savedInstanceState == null) destination = intent.destination
 
         AuthorizationServiceConfiguration.fetchFromIssuer(ISSUER.toUri()) { config, _ ->
             loginLauncher.launch(authService.getAuthorizationRequestIntent(signInRequest(config!!)))
@@ -67,7 +66,7 @@ class MainActivity : ComponentActivity() {
                 Text("Logging in…")
             } else {
                 val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
-                App(client, containersOf, onContainersShow = { containersOf = null })
+                App(client, destination, onDestinationShow = { destination = null })
                 Notifications(client)
             }
         }
@@ -75,7 +74,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.containersOf?.let { containersOf = it }
+        intent.destination?.let { destination = it }
     }
 }
 
@@ -91,7 +90,7 @@ private fun Notifications(client: DeviClient) {
     LaunchedEffect(client) {
         // Answers through DeviMessagingService.onRegistered, every time.
         FirebaseMessaging.getInstance().register()
-        DeviMessagingService.installationId.filterNotNull().collectLatest { client.register(it) }
+        DeviMessagingService.installationId.filterNotNull().collectLatest { client.notifications.register(it) }
     }
 }
 

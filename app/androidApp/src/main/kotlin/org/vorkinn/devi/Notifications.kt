@@ -44,6 +44,8 @@ internal fun showNotification(context: Context, data: Map<String, String>) {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
+            // Shows all of a longer one when it's expanded.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -51,13 +53,19 @@ internal fun showNotification(context: Context, data: Map<String, String>) {
     manager.notify(subject.tag, 0, notification)
 }
 
-/** A pull request, which opens its page, or a container, which opens the app. Null if it's something else. */
+/**
+ * A pull request, which opens its page, a container, which opens the app, or whatever another app sent. Null if it's
+ * something else.
+ */
 private fun subject(context: Context, data: Map<String, String>): Subject? {
     val url = data["url"]?.takeIf { it.startsWith("https://") }
+    val sender = data["sender"]
+    val id = data["id"]
     val environment = data["environment"]
     val host = data["host"]
     val container = data["container"]
     return when {
+        sender != null && id != null -> senderSubject(context, sender, id, data["link"])
         url != null -> Subject("pull-requests" to "Pull requests", url, Intent(Intent.ACTION_VIEW, url.toUri()))
         environment != null && host != null && container != null ->
             Subject(
@@ -67,4 +75,14 @@ private fun subject(context: Context, data: Map<String, String>): Subject? {
             )
         else -> null
     }
+}
+
+/** On a channel of the sender's own, so that it can be silenced in Android's settings, and never replacing another. */
+private fun senderSubject(context: Context, sender: String, id: String, link: String?): Subject {
+    val page = link?.takeIf { it.startsWith("https://") }
+    return Subject(
+        "sender/$sender" to sender,
+        "sender/$id",
+        if (page != null) Intent(Intent.ACTION_VIEW, page.toUri()) else alertsIntent(context),
+    )
 }

@@ -2,9 +2,6 @@ package org.vorkinn.devi
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.withService
@@ -19,12 +16,10 @@ import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
-import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
 
-private val REGISTER_TIMEOUT = 30.seconds
 private val DETAIL_TIMEOUT = 30.seconds
 private val ANSWER_TIMEOUT = 30.seconds
 
@@ -44,6 +39,8 @@ class DeviClient(
 
     private val server = ServerConnections(accessToken, url, pingInterval)
 
+    val notifications = NotificationClient(server)
+
     /** The open pull requests, for as long as this is collected. */
     fun pullRequests(): Flow<List<PullRequest>> = server.following { withService<GitHubService>().pullRequests() }
 
@@ -62,29 +59,6 @@ class DeviClient(
     /** [GitHubService.pullRequestDetail] over a connection of its own, giving up after 30 seconds. */
     suspend fun pullRequestDetail(id: String): PullRequestDetail =
         withTimeout(DETAIL_TIMEOUT) { server.connected { withService<GitHubService>().pullRequestDetail(id) } }
-
-    /**
-     * Has the server send this installation's notifications. Returns once it has taken the ID, trying again until it
-     * does, with the same delays as [pullRequests].
-     */
-    @Suppress("TooGenericExceptionCaught") // Whatever fails, it has to be tried again.
-    suspend fun register(installationId: String) {
-        var retryDelay = FIRST_RETRY_DELAY
-        while (true) {
-            try {
-                withTimeout(REGISTER_TIMEOUT) {
-                    server.connected { withService<NotificationService>().register(installationId) }
-                }
-                return
-            } catch (e: Exception) {
-                // A lost connection arrives as a CancellationException, so only stop if the caller has cancelled.
-                currentCoroutineContext().ensureActive()
-                println("Couldn't register for notifications: $e")
-            }
-            delay(retryDelay)
-            retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)
-        }
-    }
 
     /**
      * Has the server merge the pull request, as [GitHubService.merge] describes. It's asked once: without an answer, it
