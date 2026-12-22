@@ -1,13 +1,11 @@
 package org.vorkinn.devi
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,11 +17,11 @@ import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.github.PullRequest
 
 /**
- * @param containersOf the environment whose containers to show instead of whatever shows now, or null to leave it
- * @param onContainersShow called once they do
+ * @param destination what to show instead of whatever shows now, or null to leave it
+ * @param onDestinationShow called once it does
  */
 @Composable
-fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainersShow: () -> Unit = {}) {
+fun App(client: DeviClient, destination: Destination? = null, onDestinationShow: () -> Unit = {}) {
     val place = rememberPlace()
     val prsFlow = remember { client.pullRequests() }
     // Null until the first list arrives.
@@ -32,6 +30,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
     val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
     val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
+    val alerts by rememberFollowed(client, follow = place.alertsOpen) { notifications() }
     // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
     // Leaving a screen mustn't cancel what the user has confirmed on it, so merges, releases and promotions run here.
@@ -39,14 +38,8 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
     val starts = remember { Starts(confirmed, client::release, client::promote) }
     val restarts = rememberRestarts(client)
 
-    BackToTab(place, prs, devices)
-    val currentOnContainersShow by rememberUpdatedState(onContainersShow)
-    LaunchedEffect(containersOf) {
-        if (containersOf != null) {
-            place.showContainers(containersOf)
-            currentOnContainersShow()
-        }
-    }
+    GoBack(place, prs, devices)
+    GoTo(place, destination, onDestinationShow)
 
     val prId = place.openPrId
     when {
@@ -56,11 +49,12 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
                 listEntry = prs?.find { it.id == prId },
                 fetch = client::pullRequestDetail,
                 onMerge = { id, headRefOid -> confirmed.async { client.merge(id, headRefOid) }.await() },
-                onBack = place::backToTab,
+                onBack = place::back,
             )
-        place.openDeviceId != null -> DeviceDetailScreen(place.openDevice(devices), onBack = place::backToTab)
+        place.openDeviceId != null -> DeviceDetailScreen(place.openDevice(devices), onBack = place::back)
+        place.alertsOpen -> OpenAlerts(alerts, prs, place)
         else ->
-            AppTabs(place.tab, onSelect = { place.tab = it }) {
+            AppTabs(place.tab, onSelect = { place.tab = it }, onAlertsOpen = { place.show(Destination.Alerts) }) {
                 screens.SaveableStateProvider(place.tab) {
                     val environment = place.environment
                     val onEnvironmentChange = { chosen: DeviceEnvironment -> place.environment = chosen }

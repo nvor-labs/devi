@@ -98,7 +98,7 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   `secret/devi/firebase`, field `service_account_base64`. A container's comes up to a minute late, as its host reports
   each minute, and not at all while Devi is down.
 - **Notifications from other apps:** any container on nikolai-server can send one. It comes to the phone, and the server
-  keeps the latest 100, of every kind, on the `data` volume for the app to list. The endpoint takes
+  keeps the latest 100, of every kind, on the `data` volume for the app to list behind its bell. The endpoint takes
   [ntfy's format](https://docs.ntfy.sh/publish/), of which it uses the title, the message and the link:
 
   ```shell

@@ -20,6 +20,7 @@ import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
+import org.vorkinn.devi.notifications.SentNotification
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
@@ -58,6 +59,11 @@ class DeviClient(
 
     /** The projects with release workflows, for as long as this is collected. */
     fun projects(): Flow<List<Project>> = server.following { withService<ReleaseService>().projects() }
+
+    /** The latest notifications, newest first, for as long as this is collected. */
+    fun notifications(): Flow<List<SentNotification>> = server.following {
+        withService<NotificationService>().notifications()
+    }
 
     /** [GitHubService.pullRequestDetail] over a connection of its own, giving up after 30 seconds. */
     suspend fun pullRequestDetail(id: String): PullRequestDetail =

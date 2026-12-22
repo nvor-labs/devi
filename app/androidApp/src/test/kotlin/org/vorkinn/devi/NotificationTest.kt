@@ -62,7 +62,7 @@ class NotificationTest {
         assertEquals("caddy on nikolai-server", notification.extras.getString(Notification.EXTRA_TEXT))
         val opens = shadowOf(notification.contentIntent).savedIntent
         assertEquals(MainActivity::class.java.name, opens.component?.className)
-        assertEquals(DeviceEnvironment.DEV, opens.containersOf)
+        assertEquals(Destination.Containers(DeviceEnvironment.DEV), opens.destination)
         assertEquals("containers", manager.notificationChannels.single().id)
     }
 
@@ -77,8 +77,51 @@ class NotificationTest {
 
     @Test
     fun `only the intent of a container's notification asks for an environment this version knows`() {
-        assertNull(Intent(Intent.ACTION_MAIN).containersOf)
-        assertNull(containersIntent(context, "STAGING").containersOf)
+        assertNull(Intent(Intent.ACTION_MAIN).destination)
+        assertNull(containersIntent(context, "STAGING").destination)
+    }
+
+    private fun senderMessage(id: String, sender: String = "backup", link: String? = null) =
+        mapOf("title" to "Backup failed", "body" to "Disk full", "id" to id, "sender" to sender) +
+            listOfNotNull(link?.let { "link" to it })
+
+    @Test
+    fun `a sender's notification opens its link when tapped`() {
+        showNotification(context, senderMessage("1", link = "https://backup.vorkinn.org"))
+
+        val notification = shown().single()
+        assertEquals("Backup failed", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Disk full", notification.extras.getString(Notification.EXTRA_TEXT))
+        val opens = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(Intent.ACTION_VIEW, opens.action)
+        assertEquals("https://backup.vorkinn.org", opens.dataString)
+    }
+
+    @Test
+    fun `without a link to a web page, a sender's notification opens the alerts`() {
+        listOf(null, "file:///etc/hosts").forEachIndexed { index, link ->
+            showNotification(context, senderMessage("$index", link = link))
+        }
+
+        assertEquals(2, shown().size)
+        shown().forEach { notification ->
+            val opens = shadowOf(notification.contentIntent).savedIntent
+            assertEquals(MainActivity::class.java.name, opens.component?.className)
+            assertEquals(Destination.Alerts, opens.destination)
+        }
+    }
+
+    @Test
+    fun `each of a sender's messages has a notification of its own, on the sender's channel`() {
+        showNotification(context, senderMessage("1"))
+        showNotification(context, senderMessage("2"))
+        showNotification(context, senderMessage("3", sender = "containers"))
+
+        assertEquals(3, shown().size)
+        assertEquals(
+            mapOf("sender/backup" to "backup", "sender/containers" to "containers"),
+            manager.notificationChannels.associate { it.id to it.name.toString() },
+        )
     }
 
     @Test

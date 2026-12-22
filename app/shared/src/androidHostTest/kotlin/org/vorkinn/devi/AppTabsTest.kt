@@ -25,7 +25,7 @@ class AppTabsTest {
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun `every label fits on one line of a small screen with large text`() {
         RuntimeEnvironment.setFontScale(1.3f)
-        compose.setContent { AppTabs(AppTab.PULL_REQUESTS, onSelect = {}) {} }
+        compose.setContent { AppTabs(AppTab.PULL_REQUESTS, onSelect = {}, onAlertsOpen = {}) {} }
 
         AppTab.entries.forEach { tab ->
             val layouts = mutableListOf<TextLayoutResult>()
