@@ -34,14 +34,14 @@ class HostListTest {
     @get:Rule val britishTime = BritishTime()
 
     private val server = host("nikolai-server")
-    private val pi = host("the-max-mix-2", user = "admin", kind = HostKind.PI)
+    private val pi = host("the-max-mix-2", kind = HostKind.PI)
 
     @Test
     fun `lists the servers and then the Pis, by name, with those that are offline last`() {
         show(
             listOf(
                 pi,
-                host("the-max-mix-1", user = "admin", kind = HostKind.PI, online = false),
+                host("the-max-mix-1", kind = HostKind.PI, online = false),
                 server,
                 host("countdown-prod", user = "ubuntu"),
             )
@@ -62,7 +62,7 @@ class HostListTest {
     fun `says which account it signs in to, and whether the host is online`() {
         show(listOf(pi))
 
-        card("the-max-mix-2").assert(hasText("admin@the-max-mix-2")).assert(hasContentDescription("Online"))
+        card("the-max-mix-2").assert(hasText("nikolai@the-max-mix-2")).assert(hasContentDescription("Online"))
     }
 
     @Test
@@ -70,7 +70,7 @@ class HostListTest {
         show(listOf(pi.copy(online = false, lastSeen = START - 1.hours)))
 
         card("the-max-mix-2")
-            .assert(hasText("admin@the-max-mix-2 · Last seen 14:04"))
+            .assert(hasText("nikolai@the-max-mix-2 · Last seen 14:04"))
             .assert(hasContentDescription("Offline"))
     }
 
@@ -92,7 +92,7 @@ class HostListTest {
 
         val intent = shadowOf(compose.activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, intent.action)
-        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+        assertEquals("ssh://nikolai@the-max-mix-2.tail1234.ts.net", intent.dataString)
         assertNull(shadowOf(compose.activity).nextStartedActivity)
     }
 
@@ -103,7 +103,7 @@ class HostListTest {
         card("the-max-mix-2").performClick()
 
         val intent = shadowOf(compose.activity).nextStartedActivity
-        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+        assertEquals("ssh://nikolai@the-max-mix-2.tail1234.ts.net", intent.dataString)
     }
 
     @Test
@@ -202,7 +202,7 @@ class HostListTest {
         compose.mainClock.advanceTimeBy(1_000)
 
         val intent = shadowOf(compose.activity).nextStartedActivity
-        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+        assertEquals("ssh://nikolai@the-max-mix-2.tail1234.ts.net", intent.dataString)
         assertNull(shadowOf(compose.activity).nextStartedActivity)
     }
 

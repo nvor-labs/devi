@@ -19,15 +19,15 @@ private const val STATE = "/home/kiosk/.local/state/the-max-mix"
 private const val TAKE_PICTURE =
     """{ printf '\211PNG\r\n\032\n'; head -c 3000000 /dev/urandom; } | tee /tmp/picture.png"""
 
-/** Like the tablets, admin may do everything as root. */
+/** Like the tablets, nikolai may do everything as root. */
 private const val SUDO = """exec "$@""""
 
 /** Tailscale lets a machine in without a key or a password. sshd does so for an account whose password is empty. */
 private val START =
     """
     set -e
-    adduser -D admin
-    passwd -d admin
+    adduser -D nikolai
+    passwd -d nikolai
     mkdir -p $STATE
     exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes
     """
@@ -82,7 +82,7 @@ object TestTablet {
     fun ran(): List<String> =
         container.execInContainer("sh", "-c", "cat $RAN 2> /dev/null").stdout.lines().filter { it.isNotEmpty() }
 
-    fun letsDeviIn(yes: Boolean) = run(if (yes) "passwd -d admin" else "echo admin:secret | chpasswd")
+    fun letsDeviIn(yes: Boolean) = run(if (yes) "passwd -d nikolai" else "echo nikolai:secret | chpasswd")
 
     /** The last picture it took. */
     fun picture(): ByteArray = container.copyFileFromContainer("/tmp/picture.png") { it.readAllBytes() }

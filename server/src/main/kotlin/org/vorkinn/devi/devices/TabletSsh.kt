@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory
 private const val SSH_PORT = 22
 
 /** The tablets' account for maintenance, which may do everything as root. */
-private const val USER = "admin"
+private const val USER = "nikolai"
 private val SIGN_IN_TIMEOUT = 5.seconds
 private const val POLL_INTERVAL_MS = 20L
 private const val MAX_BYTES = 20_000_000

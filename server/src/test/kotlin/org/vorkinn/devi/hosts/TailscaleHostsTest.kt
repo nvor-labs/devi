@@ -9,9 +9,9 @@ class TailscaleHostsTest {
     private fun hosts(vararg devices: String) = parseHosts("""{ "devices": [${devices.joinToString()}] }""")
 
     @Test
-    fun `a machine tagged as a kiosk is a Pi, signed in to as admin`() {
+    fun `a machine tagged as a kiosk is a Pi, signed in to as nikolai`() {
         assertEquals(
-            listOf(host("the-max-mix-2", user = "admin", kind = HostKind.PI)),
+            listOf(host("the-max-mix-2", kind = HostKind.PI)),
             hosts(tailscaleDeviceJson("the-max-mix-2", tags = listOf("tag:kiosk"))),
         )
     }
