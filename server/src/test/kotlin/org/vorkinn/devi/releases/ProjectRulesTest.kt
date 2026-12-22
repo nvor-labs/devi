@@ -201,6 +201,7 @@ class ProjectRulesTest {
         return Run(
             file,
             tag,
+            commit = "head",
             WorkflowRun(
                 id = 1,
                 workflow = title.substringBefore(' '),

@@ -43,7 +43,7 @@ class ReleaseStoreTest {
     fun `there's nothing to see until GitHub has answered, which is asked again soon`() {
         gitHub.answers["POST /graphql"] = refusal(500, "Oops")
 
-        withStore(pollInterval = 50.milliseconds) {
+        withStore(retryInterval = 50.milliseconds) {
             assertEquals(null, withTimeoutOrNull(300.milliseconds) { projects.first() })
 
             gitHub.answers.clear()
@@ -133,25 +133,59 @@ class ReleaseStoreTest {
     }
 
     @Test
-    fun `an unfinished run is followed until it has finished`() {
+    fun `an unfinished run is followed by GitHub's events alone`() {
         gitHub.runs(SERVER_REPO, "promote.yml", runJson(1, "Promote v1.0.0", conclusion = null, status = "waiting"))
         gitHub.waitForApproval(run = 1)
 
-        withStore(pollInterval = 50.milliseconds) {
+        withStore(retryInterval = 50.milliseconds) {
             awaitState(RunState.WAITING_FOR_APPROVAL)
 
-            // GitHub sends no event which says that it's been approved.
             gitHub.waitForApproval(run = 1, waits = false)
             gitHub.runs(SERVER_REPO, "promote.yml", runJson(1, "Promote v1.0.0", conclusion = null))
-            awaitState(RunState.RUNNING)
-
-            gitHub.runs(SERVER_REPO, "promote.yml", runJson(1, "Promote v1.0.0"))
-            awaitState(RunState.PASSED)
-
             delay(100.milliseconds)
             gitHub.requests.clear()
             delay(300.milliseconds)
             assertEquals(emptyList<String>(), gitHub.requests)
+
+            // As one of its jobs does, by the workflow's name.
+            runChanged(SERVER_REPO, "Promote")
+            awaitState(RunState.RUNNING)
+        }
+    }
+
+    @Test
+    fun `has the jobs of the runs which show, as they are`() {
+        gitHub.file(SERVER_REPO, "promote.yml", PROMOTE)
+        gitHub.runs(SERVER_REPO, "promote.yml", runJson(2, "Promote v1.0.0", conclusion = null), runJson(1, "Promote"))
+        gitHub.jobs(run = 2, jobJson("check", conclusion = null))
+        gitHub.jobs(run = 1, jobJson("check"))
+
+        withStore {
+            val before = withTimeout(10.seconds) { jobs.first() }
+            assertEquals(setOf(1L, 2L), before.keys)
+            assertEquals(listOf(RunState.RUNNING, null, null), before[2]?.map { it.state })
+
+            gitHub.jobs(run = 2, jobJson("check"), jobJson("approve production", conclusion = null))
+            runChanged(SERVER_REPO, "Promote")
+            withTimeout(10.seconds) { jobs.first { it[2]?.get(1)?.state == RunState.RUNNING } }
+        }
+    }
+
+    @Test
+    fun `a run whose jobs can't be read keeps those it had`() {
+        gitHub.runs(SERVER_REPO, "promote.yml", runJson(1, "Promote v1.0.0", conclusion = null))
+        gitHub.jobs(run = 1, jobJson("check", conclusion = null))
+
+        withStore {
+            val before = withTimeout(10.seconds) { jobs.first() }
+
+            gitHub.answers["GET /repos/$SERVER_REPO/actions/runs/1/jobs"] = refusal(500, "Oops")
+            gitHub.runs(SERVER_REPO, "promote.yml", runJson(1, "Promote v1.0.0"))
+            runChanged(SERVER_REPO, "promote.yml")
+            awaitState(RunState.PASSED)
+
+            assertEquals(1, before.size)
+            assertEquals(before, jobs.first())
         }
     }
 
@@ -178,8 +212,8 @@ class ReleaseStoreTest {
     }
 
     /** Runs [block] against a running store. */
-    private fun withStore(pollInterval: Duration = 1.hours, block: suspend ReleaseStore.() -> Unit) = runBlocking {
-        val store = ReleaseStore(gitHub.client(), 1.hours, coalesceDelay = 20.milliseconds, pollInterval)
+    private fun withStore(retryInterval: Duration = 1.hours, block: suspend ReleaseStore.() -> Unit) = runBlocking {
+        val store = ReleaseStore(gitHub.client(), 1.hours, coalesceDelay = 20.milliseconds, retryInterval)
         val running = launch { store.run() }
         store.block()
         running.cancelAndJoin()

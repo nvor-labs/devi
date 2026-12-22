@@ -36,8 +36,8 @@ import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.devices.DeviceServiceImpl
 import org.vorkinn.devi.devices.DeviceStatusStore
-import org.vorkinn.devi.devices.Screenshots
 import org.vorkinn.devi.devices.TabletSsh
+import org.vorkinn.devi.devices.Tablets
 import org.vorkinn.devi.devices.deviceBrokers
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubRestClient
@@ -132,7 +132,10 @@ fun Application.module(
         DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher(centre::send))
     }
     val restarters = restartHosts.mapValues { (_, host) -> ContainerRestarter(host)::restart }
-    val screenshots = tailscale?.let { Screenshots(it::hosts, TabletSsh()::screenshot) }
+    val tablets = tailscale?.let {
+        val ssh = TabletSsh()
+        Tablets(it::hosts, ssh::screenshot, ssh::checkForUpdate)
+    }
 
     install(Krpc)
     launch { store.run() }
@@ -149,9 +152,11 @@ fun Application.module(
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
                 registerService<ReleaseService> {
-                    ReleaseServiceImpl(releases.projects, releaseClient, releases::refresh)
+                    ReleaseServiceImpl(releases.projects, releases.jobs, releaseClient, releases::refresh)
                 }
-                registerService<DeviceService> { DeviceServiceImpl(devices, screenshots?.let { it::take }) }
+                registerService<DeviceService> {
+                    DeviceServiceImpl(devices, tablets?.let { it::screenshot }, tablets?.let { it::checkForUpdate })
+                }
                 registerService<ContainerService> { ContainerServiceImpl(containers, restarters) }
                 registerService<HostService> { HostServiceImpl { tailscale?.hosts().orEmpty() } }
                 registerService<NotificationService> { NotificationServiceImpl(installations, centre) }

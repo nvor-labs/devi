@@ -30,6 +30,8 @@ private const val RECENT_RUNS = 5
  */
 class ReleaseClient(private val apolloClient: ApolloClient, private val rest: GitHubRestClient) {
 
+    private val runJobs = RunJobs(rest)
+
     /** The organization's repositories which have release workflows. */
     suspend fun getRepositories(): List<Repository> {
         val response = apolloClient.query(GetProjectsQuery(ORGANIZATION)).execute()
@@ -57,6 +59,9 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
                 else getRuns(repository, workflow, "per_page=1&status=success")
             (recent + passed).map { it.toRun(repository, workflow) }
         }
+
+    /** The jobs of a [run] of one of the [repository]'s workflows, in the order they can start in. */
+    suspend fun getJobs(repository: Repository, run: Run): List<Job> = runJobs.of(repository.repo, run)
 
     /** Publishes a release of [commit], for which GitHub makes the [tag] and writes the notes. */
     suspend fun publishRelease(repo: String, tag: String, commit: String, beta: Boolean) {
@@ -94,6 +99,7 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
         return Run(
             file = workflow.file,
             tag = tag,
+            commit = commit,
             shown =
                 WorkflowRun(
                     id = id,
@@ -131,6 +137,7 @@ private class GitHubRun(
     @SerialName("display_title") val title: String? = null,
     /** What it ran on, which can be a tag too. */
     @SerialName("head_branch") val branch: String? = null,
+    @SerialName("head_sha") val commit: String,
     val event: String? = null,
     @SerialName("html_url") val url: String,
     val status: String? = null,
@@ -147,16 +154,19 @@ private class GitHubRun(
         get() = isFinished && endState == RunState.PASSED
 
     val endState
-        get() =
-            when (conclusion) {
-                "success",
-                "neutral" -> RunState.PASSED
-                "cancelled" -> RunState.CANCELLED
-                "skipped" -> RunState.SKIPPED
-                // Such as failure, timed_out and startup_failure.
-                else -> RunState.FAILED
-            }
+        get() = endState(conclusion)
 }
+
+/** What GitHub's [conclusion] of a run or a job comes to. */
+internal fun endState(conclusion: String?) =
+    when (conclusion) {
+        "success",
+        "neutral" -> RunState.PASSED
+        "cancelled" -> RunState.CANCELLED
+        "skipped" -> RunState.SKIPPED
+        // Such as failure, timed_out and startup_failure.
+        else -> RunState.FAILED
+    }
 
 private fun <D : Operation.Data> ApolloResponse<D>.throwErrors(except: String? = null) {
     exception?.let { throw it }
