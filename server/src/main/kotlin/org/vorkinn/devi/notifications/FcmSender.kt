@@ -101,7 +101,14 @@ class FcmSender(
             putJsonObject("data") {
                 put("title", notification.title)
                 put("body", notification.body)
-                put("url", notification.url)
+                when (val subject = notification.subject) {
+                    is Subject.PullRequest -> put("url", subject.url)
+                    is Subject.Container -> {
+                        put("environment", subject.environment.name)
+                        put("host", subject.host)
+                        put("container", subject.name)
+                    }
+                }
             }
         }
     }

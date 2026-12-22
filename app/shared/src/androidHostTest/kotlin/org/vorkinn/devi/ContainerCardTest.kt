@@ -117,8 +117,7 @@ class ContainerCardTest {
     private fun show(container: Container) {
         val clock = compose.mainClock.testClock()
         compose.setContent {
-            DeviceList(
-                devices = emptyList(),
+            ContainerList(
                 listOf(container),
                 DeviceEnvironment.PRODUCTION,
                 onEnvironmentChange = {},

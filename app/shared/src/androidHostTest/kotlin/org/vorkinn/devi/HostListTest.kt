@@ -1,0 +1,138 @@
+package org.vorkinn.devi
+
+import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.vorkinn.devi.hosts.Host
+import org.vorkinn.devi.hosts.HostKind
+
+@Config(qualifiers = "w400dp-h2000dp") // Tall enough for a list to lay all its cards out.
+@RunWith(RobolectricTestRunner::class)
+class HostListTest {
+
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val britishTime = BritishTime()
+
+    private val server = host("nikolai-server")
+    private val pi = host("the-max-mix-2", user = "admin", kind = HostKind.PI)
+
+    @Test
+    fun `lists the servers and then the Pis, by name, with those that are offline last`() {
+        show(
+            listOf(
+                pi,
+                host("the-max-mix-1", user = "admin", kind = HostKind.PI, online = false),
+                server,
+                host("countdown-prod", user = "ubuntu"),
+            )
+        )
+
+        assertInOrder("Servers", "countdown-prod", "nikolai-server", "Pis", "the-max-mix-2", "the-max-mix-1")
+    }
+
+    @Test
+    fun `shows only the kinds there are`() {
+        show(listOf(pi))
+
+        compose.onNodeWithText("Pis").assertIsDisplayed()
+        compose.onNodeWithText("Servers").assertDoesNotExist()
+    }
+
+    @Test
+    fun `says which account it signs in to, and whether the host is online`() {
+        show(listOf(pi))
+
+        card("the-max-mix-2").assert(hasText("admin@the-max-mix-2")).assert(hasContentDescription("Online"))
+    }
+
+    @Test
+    fun `says when an offline host was last seen`() {
+        show(listOf(pi.copy(online = false, lastSeen = START - 1.hours)))
+
+        card("the-max-mix-2")
+            .assert(hasText("admin@the-max-mix-2 · Last seen 14:04"))
+            .assert(hasContentDescription("Offline"))
+    }
+
+    @Test
+    fun `tapping a host opens it in the SSH app`() {
+        show(listOf(server, pi))
+
+        card("the-max-mix-2").performClick()
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+    }
+
+    @Test
+    fun `an offline host can be tapped too, as Tailscale may be behind`() {
+        show(listOf(pi.copy(online = false)))
+
+        card("the-max-mix-2").performClick()
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("ssh://admin@the-max-mix-2.tail1234.ts.net", intent.dataString)
+    }
+
+    @Test
+    fun `says so if there is no SSH app`() {
+        // Has starting an activity fail when no app has it, as it does on a phone.
+        shadowOf(compose.activity.application).checkActivities(true)
+        show(listOf(server))
+
+        card("nikolai-server").performClick()
+
+        compose
+            .onNodeWithText("No app on this device opens SSH links. ConnectBot is one that does.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `says that there are no hosts`() {
+        show(emptyList())
+
+        compose.onNodeWithText("No hosts here yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows that it is loading until the first list arrives`() {
+        show(null)
+
+        compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
+        compose.onNodeWithText("No hosts here yet").assertDoesNotExist()
+    }
+
+    private fun show(hosts: List<Host>?) {
+        val clock = compose.mainClock.testClock()
+        compose.setContent { HostList(hosts, clock = clock) }
+    }
+
+    private fun card(name: String) = compose.onNodeWithText(name)
+
+    /** Checks that [texts] show from the top down. */
+    private fun assertInOrder(vararg texts: String) {
+        val tops = texts.map { compose.onNodeWithText(it).getBoundsInRoot().top }
+
+        assertTrue(tops == tops.sorted() && tops.toSet().size == tops.size, "The tops, in order: $tops")
+    }
+}

@@ -31,13 +31,15 @@ import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
+import org.vorkinn.devi.hosts.Host
+import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
 
 const val TOKEN = "test-token"
 
 /**
- * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices] and
- * [containers] to requests carrying [token].
+ * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices],
+ * [containers] and [hosts] to requests carrying [token].
  */
 fun withServer(
     pullRequests: Flow<List<PullRequest>>,
@@ -48,6 +50,7 @@ fun withServer(
     merge: suspend (id: String, headRefOid: String) -> MergeResult = { _, _ -> MergeResult.Merged },
     devices: Flow<List<Device>> = flowOf(emptyList()),
     containers: Flow<List<Container>> = flowOf(emptyList()),
+    hosts: Flow<List<Host>> = flowOf(emptyList()),
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -80,6 +83,11 @@ fun withServer(
                         registerService<ContainerService> {
                             object : ContainerService {
                                 override fun containers() = containers
+                            }
+                        }
+                        registerService<HostService> {
+                            object : HostService {
+                                override fun hosts() = hosts
                             }
                         }
                         registerService<NotificationService> {

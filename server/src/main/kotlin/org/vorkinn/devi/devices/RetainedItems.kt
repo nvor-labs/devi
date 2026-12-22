@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
  * @param reportedAt how old what is known of an item is
  * @param parse the item in a message on the topic with these levels. It throws an [IllegalArgumentException] if it
  *   can't read the message.
+ * @param onUpdate told of each item which [update] takes in
  */
 class RetainedItems<T : Any>(
     topics: String,
@@ -22,6 +23,7 @@ class RetainedItems<T : Any>(
     private val topicOf: (T) -> String?,
     private val reportedAt: (T) -> Instant,
     private val parse: (levels: List<String>, message: String) -> T,
+    private val onUpdate: (T) -> Unit = {},
 ) {
     val topics: MqttTopicFilter = MqttTopicFilter.of(topics)
 
@@ -32,14 +34,17 @@ class RetainedItems<T : Any>(
      */
     fun update(topic: MqttTopic, message: String) {
         val item = parse(topic.levels, message)
+        var outdated = false
         items.update { all ->
             val known = all.find { topicOf(it) == topic.toString() }
+            outdated = known != null && reportedAt(item) < reportedAt(known)
             when {
                 known == null -> all + item
-                reportedAt(item) < reportedAt(known) -> all
+                outdated -> all
                 else -> all.map { if (it === known) item else it }
             }
         }
+        if (!outdated) onUpdate(item)
     }
 
     fun remove(topic: MqttTopic) = items.update { all -> all.filter { topicOf(it) != topic.toString() } }

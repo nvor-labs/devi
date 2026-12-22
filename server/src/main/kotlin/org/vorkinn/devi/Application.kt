@@ -2,6 +2,7 @@ package org.vorkinn.devi
 
 import com.auth0.jwk.JwkProviderBuilder
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.authenticate
@@ -39,6 +40,11 @@ import org.vorkinn.devi.github.PullRequestStore
 import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.gitHubAuth
 import org.vorkinn.devi.github.gitHubWebhook
+import org.vorkinn.devi.hosts.HostService
+import org.vorkinn.devi.hosts.HostServiceImpl
+import org.vorkinn.devi.hosts.TailscaleClient
+import org.vorkinn.devi.hosts.tailscaleClient
+import org.vorkinn.devi.notifications.ContainerWatcher
 import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
@@ -69,6 +75,7 @@ fun Application.module(
     installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
     fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
     deviceBrokers: Map<DeviceEnvironment, DeviceBroker> = deviceBrokers(System.getenv()),
+    tailscale: TailscaleClient? = tailscaleClient(System.getenv()),
 ) {
     configureAuth(oidcIssuer, oidcClientId)
     val installations = Installations(installationsFile)
@@ -79,7 +86,7 @@ fun Application.module(
     val devices = MutableStateFlow<List<Device>>(emptyList())
     val containers = MutableStateFlow<List<Container>>(emptyList())
     val deviceStores = deviceBrokers.map { (environment, broker) ->
-        DeviceStatusStore(environment, broker, devices, containers)
+        DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher { sender?.send(it) })
     }
 
     install(Krpc)
@@ -87,6 +94,7 @@ fun Application.module(
     launch { releases.run() }
     deviceStores.forEach { launch { it.run() } }
     sender?.let { launch { it.run() } }
+    tailscale?.let { client -> monitor.subscribe(ApplicationStopped) { client.close() } }
     routing {
         authenticate("pocket-id") {
             rpc("/rpc") {
@@ -99,6 +107,7 @@ fun Application.module(
                 }
                 registerService<DeviceService> { DeviceServiceImpl(devices) }
                 registerService<ContainerService> { ContainerServiceImpl(containers) }
+                registerService<HostService> { HostServiceImpl { tailscale?.hosts().orEmpty() } }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }
