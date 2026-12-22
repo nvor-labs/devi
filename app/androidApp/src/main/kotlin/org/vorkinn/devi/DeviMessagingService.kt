@@ -1,11 +1,14 @@
 package org.vorkinn.devi
 
+import android.annotation.SuppressLint
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// Lint wants onNewToken, which is deprecated: onRegistered replaces it.
+@SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class DeviMessagingService : FirebaseMessagingService() {
 
     override fun onRegistered(installationId: String) {
