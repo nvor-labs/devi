@@ -87,6 +87,8 @@ class ContainerListTest {
 
     private fun show(containers: List<Container>?) {
         var environment by mutableStateOf(DeviceEnvironment.PRODUCTION)
-        compose.setContent { ContainerList(containers, environment, onEnvironmentChange = { environment = it }) }
+        compose.setContent {
+            ContainerList(containers, environment, onEnvironmentChange = { environment = it }, NO_RESTARTS)
+        }
     }
 }

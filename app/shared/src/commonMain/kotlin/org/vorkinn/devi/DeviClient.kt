@@ -19,6 +19,7 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerService
+import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
@@ -34,6 +35,9 @@ private val MAX_RETRY_DELAY = 30.seconds
 private val REGISTER_TIMEOUT = 30.seconds
 private val DETAIL_TIMEOUT = 30.seconds
 private val MERGE_TIMEOUT = 30.seconds
+
+/** Longer than the server waits for the host, which has more to tell than that there was no answer. */
+private val RESTART_TIMEOUT = 75.seconds
 
 class DeviClient(
     private val accessToken: suspend () -> String? = { null },
@@ -110,15 +114,29 @@ class DeviClient(
      * Has the server merge the pull request, as [GitHubService.merge] describes. It's asked once: without an answer, it
      * may have been merged all the same, which the reason of the [MergeResult.Refused] returned says.
      */
-    @Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
     suspend fun merge(id: String, headRefOid: String): MergeResult =
+        askedOnce(MERGE_TIMEOUT) { withService<GitHubService>().merge(id, headRefOid) }
+            ?: MergeResult.Refused("No answer from the server, so check the pull request before trying again")
+
+    /**
+     * Has the server restart [container], as [ContainerService.restart] describes. Like [merge] it's asked once, and
+     * without an answer it may have been restarted all the same. Restarting the server's own container never gets one.
+     */
+    suspend fun restart(container: Container): RestartResult =
+        askedOnce(RESTART_TIMEOUT) {
+            withService<ContainerService>().restart(container.environment, container.host, container.name)
+        } ?: RestartResult.Refused("No answer from the server, so check the container before trying again")
+
+    /** What [ask] returns, over a connection of its own, or null if it fails or takes longer than [timeout]. */
+    @Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
+    private suspend fun <T : Any> askedOnce(timeout: Duration, ask: suspend KtorRpcClient.() -> T): T? =
         try {
-            withTimeout(MERGE_TIMEOUT) { connected { withService<GitHubService>().merge(id, headRefOid) } }
+            withTimeout(timeout) { connected(ask) }
         } catch (e: Exception) {
             // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
             currentCoroutineContext().ensureActive()
-            println("Couldn't merge $id: $e")
-            MergeResult.Refused("No answer from the server, so check the pull request before trying again")
+            println("No answer from the server: $e")
+            null
         }
 
     /** Runs [block] over a new connection, which is closed afterwards. */

@@ -26,6 +26,8 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
+import org.vorkinn.devi.containers.RestartResult
+import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
@@ -270,6 +272,44 @@ class DeviClientTest {
             result,
         )
         assertEquals(1, tokensAsked)
+    }
+
+    @Test
+    fun `asks the server to restart a container and receives what came of it`() {
+        val received = mutableListOf<Triple<DeviceEnvironment, String, String>>()
+        val restart: suspend (DeviceEnvironment, String, String) -> RestartResult = { environment, host, name ->
+            received += Triple(environment, host, name)
+            RestartResult.Refused("No such container")
+        }
+
+        withServer(flowOf(emptyList()), restart = restart) { url ->
+            val result = runBlocking {
+                withTimeout(10.seconds) {
+                    DeviClient({ TOKEN }, url).restart(container("redis", host = "countdown-prod"))
+                }
+            }
+
+            assertEquals(RestartResult.Refused("No such container"), result)
+        }
+
+        assertEquals(listOf(Triple(DeviceEnvironment.PRODUCTION, "countdown-prod", "redis")), received)
+    }
+
+    @Test
+    fun `a restart which gets no answer within 75 seconds is reported, and not asked for again`() = runTest {
+        var tokensAsked = 0
+        val client =
+            DeviClient({
+                tokensAsked++
+                awaitCancellation()
+            })
+
+        assertEquals(
+            RestartResult.Refused("No answer from the server, so check the container before trying again"),
+            client.restart(container()),
+        )
+        assertEquals(1, tokensAsked)
+        assertEquals(75_000, currentTime)
     }
 
     private val String.port: Int

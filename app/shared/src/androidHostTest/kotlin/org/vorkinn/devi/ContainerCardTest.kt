@@ -121,6 +121,7 @@ class ContainerCardTest {
                 listOf(container),
                 DeviceEnvironment.PRODUCTION,
                 onEnvironmentChange = {},
+                NO_RESTARTS,
                 clock = clock,
             )
         }

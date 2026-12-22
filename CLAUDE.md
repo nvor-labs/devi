@@ -15,7 +15,7 @@ and the machines on the tailnet, and a Compose app that lists them.
 
 - `./gradlew :app:androidApp:assembleDebug`: build the Android app.
 - `./gradlew :server:run`: run the server.
-- `./gradlew :server:test`: server tests. They need Docker, for an MQTT broker.
+- `./gradlew :server:test`: server tests. They need Docker, for an MQTT broker and an SSH server.
 - `./gradlew :app:shared:testAndroidHostTest`: shared app tests.
 - `./gradlew :app:androidApp:testDebugUnitTest`: Android app tests.
 - `./gradlew :app:shared:iosSimulatorArm64Test`: iOS tests.

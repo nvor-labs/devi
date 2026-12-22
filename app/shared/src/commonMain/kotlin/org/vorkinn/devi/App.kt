@@ -35,6 +35,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
     val screens = rememberSaveableStateHolder()
     // Leaving a pull request's screen mustn't cancel a merge the user has confirmed, so merges run here.
     val merges = rememberCoroutineScope()
+    val restarts = rememberRestarts(client)
 
     BackToTab(place, prs, devices)
     val currentOnContainersShow by rememberUpdatedState(onContainersShow)
@@ -70,7 +71,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
                                 onEnvironmentChange,
                                 onOpen = { place.openDeviceId = it },
                             )
-                        AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange)
+                        AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange, restarts)
                         AppTab.HOSTS -> HostList(hosts)
                     }
                 }

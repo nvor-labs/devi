@@ -32,6 +32,7 @@ fun ContainerList(
     containers: List<Container>?,
     environment: DeviceEnvironment,
     onEnvironmentChange: (DeviceEnvironment) -> Unit,
+    restarts: Restarts,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.System,
 ) {
@@ -48,14 +49,19 @@ fun ContainerList(
             CircularProgressIndicator(Modifier.padding(16.dp).semantics { contentDescription = "Loading" })
         } else {
             // Each environment has its own place in the list.
-            key(environment) { ContainerCards(hosts, clock) }
+            key(environment) { ContainerCards(hosts, restarts, clock) }
         }
     }
 }
 
 /** @param hosts the containers of each host */
 @Composable
-private fun ContainerCards(hosts: Map<String, List<Container>>, clock: Clock, modifier: Modifier = Modifier) {
+private fun ContainerCards(
+    hosts: Map<String, List<Container>>,
+    restarts: Restarts,
+    clock: Clock,
+    modifier: Modifier = Modifier,
+) {
     val now by rememberNow(clock)
     LazyColumn(
         modifier,
@@ -71,7 +77,9 @@ private fun ContainerCards(hosts: Map<String, List<Container>>, clock: Clock, mo
         }
         hosts.forEach { (host, containers) ->
             item { SectionTitle("Containers on $host") }
-            items(containers, key = { "$host/${it.name}" }) { ContainerCard(it, now) }
+            items(containers, key = { "$host/${it.name}" }) {
+                ContainerCard(it, now, restarts[it], onRestart = { restarts.start(it) })
+            }
         }
     }
 }
