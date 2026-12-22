@@ -1,6 +1,7 @@
 # Devi
 
-Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Compose app that lists them.
+Kotlin Multiplatform: a Ktor server that follows GitHub pull requests and countdown's tablets, and a Compose app that
+lists them.
 
 ## Modules
 
@@ -14,7 +15,7 @@ Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Com
 
 - `./gradlew :app:androidApp:assembleDebug`: build the Android app.
 - `./gradlew :server:run`: run the server.
-- `./gradlew :server:test`: server tests.
+- `./gradlew :server:test`: server tests. They need Docker, for a Redis.
 - `./gradlew :app:shared:testAndroidHostTest`: shared app tests.
 - `./gradlew :app:androidApp:testDebugUnitTest`: Android app tests.
 - `./gradlew :app:shared:iosSimulatorArm64Test`: iOS tests.

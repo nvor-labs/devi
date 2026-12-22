@@ -10,16 +10,24 @@ import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
+import io.lettuce.core.RedisURI
 import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
+import org.vorkinn.devi.devices.Device
+import org.vorkinn.devi.devices.DeviceEnvironment
+import org.vorkinn.devi.devices.DeviceService
+import org.vorkinn.devi.devices.DeviceServiceImpl
+import org.vorkinn.devi.devices.DeviceStatusStore
+import org.vorkinn.devi.devices.deviceRedis
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.GitHubServiceImpl
@@ -44,15 +52,19 @@ fun Application.module(
     coalesceDelay: Duration = 1.seconds,
     installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
     fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
+    deviceRedis: Map<DeviceEnvironment, RedisURI> = deviceRedis(System.getenv()),
 ) {
     configureAuth(oidcIssuer, oidcClientId)
     val installations = Installations(installationsFile)
     // Without a key, as when running locally, nothing is sent.
     val sender = fcmServiceAccount?.let { FcmSender(it, installations) }
     val store = PullRequestStore(gitHubClient, refreshInterval, coalesceDelay, notify = { sender?.send(it) })
+    val devices = MutableStateFlow<List<Device>>(emptyList())
+    val deviceStores = deviceRedis.map { (environment, uri) -> DeviceStatusStore(environment, uri, devices) }
 
     install(Krpc)
     launch { store.run() }
+    deviceStores.forEach { launch { it.run() } }
     sender?.let { launch { it.run() } }
     routing {
         authenticate("pocket-id") {
@@ -61,6 +73,7 @@ fun Application.module(
                     serialization { json() }
                 }
                 registerService<GitHubService> { GitHubServiceImpl(store.pullRequests, gitHubClient) }
+                registerService<DeviceService> { DeviceServiceImpl(devices) }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }
         }

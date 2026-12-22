@@ -34,7 +34,7 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :app:shared:testAndroidHostTest`
 - Android app tests: `./gradlew :app:androidApp:testDebugUnitTest`
-- Server tests: `./gradlew :server:test`
+- Server tests: `./gradlew :server:test`, which need Docker running, for a Redis
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 - Coverage: `./gradlew koverHtmlReport`, which writes `build/reports/kover/html`. CI puts the figures in each run's
   summary.
@@ -89,6 +89,17 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
   it's ready to merge, using the service account key at `secret/devi/firebase`, field `service_account_base64`.
+- **Tablets:** the server reads what they report from countdown-server's Redis, as its user `devi`. Dev's password is at
+  `secret/devi/countdown-redis`, field `dev_password`. Production is off. To turn it on, put its address (such as
+  `redis://<host>:6379`) and password in the same secret as `prod_url` and `prod_password`, then add these to
+  [secrets-map.json](./secrets-map.json). The address is a secret only because this repository is public.
+
+  ```json
+  "DEVI_COUNTDOWN_PROD_REDIS_URL": "devi/countdown-redis#prod_url",
+  "DEVI_COUNTDOWN_PROD_REDIS_PASSWORD": "devi/countdown-redis#prod_password",
+  ```
+
+  To follow tablets when running locally, set `COUNTDOWN_DEV_REDIS_URL` and `COUNTDOWN_DEV_REDIS_PASSWORD`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 
