@@ -36,6 +36,7 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequestStore
 import org.vorkinn.devi.github.gitHubApolloClient
+import org.vorkinn.devi.github.gitHubAuth
 import org.vorkinn.devi.github.gitHubWebhook
 import org.vorkinn.devi.notifications.FcmSender
 import org.vorkinn.devi.notifications.Installations
@@ -47,7 +48,7 @@ fun main() {
 }
 
 fun Application.module(
-    gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(System.getenv())),
+    gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(gitHubAuth(System.getenv()))),
     refreshInterval: Duration = 15.minutes,
     oidcIssuer: String = requireNotNull(System.getenv("OIDC_ISSUER")) { "OIDC_ISSUER isn't set" },
     oidcClientId: String = requireNotNull(System.getenv("OIDC_CLIENT_ID")) { "OIDC_CLIENT_ID isn't set" },

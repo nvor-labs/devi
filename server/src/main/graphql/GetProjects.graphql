@@ -1,0 +1,9 @@
+query GetProjects($organization: String!) {
+    organization(login: $organization) {
+        repositories(first: 50, isArchived: false) {
+            nodes {
+                ...ProjectFields
+            }
+        }
+    }
+}

@@ -135,7 +135,7 @@ class GitHubAppAuthTest {
     }
 
     private val MockRequest.authorization
-        get() = headers.entries.single { it.key.equals("Authorization", ignoreCase = true) }.value
+        get() = checkNotNull(header("Authorization"))
 
     private fun decodeJson(part: String) =
         Json.parseToJsonElement(Base64.getUrlDecoder().decode(part).decodeToString()).jsonObject
