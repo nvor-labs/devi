@@ -1,12 +1,16 @@
 package org.vorkinn.devi
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -134,6 +138,57 @@ class DeviceDetailScreenTest {
         compose.onNodeWithText("This tablet's version is too old to report more").assertIsDisplayed()
         compose.onNodeWithText("Screen").assertDoesNotExist()
         compose.onNodeWithText("Uptime").assertDoesNotExist()
+    }
+
+    @Test
+    fun `titles what can be asked of the tablet, its status and its vitals`() {
+        show(tablet())
+
+        for (title in listOf("Actions", "Status", "Vitals")) {
+            compose.onNode(hasText(title) and isHeading()).performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `has no titles for what an older tablet doesn't report`() {
+        show(tablet(status = null, vitals = null))
+
+        compose.onNode(hasText("Actions") and isHeading()).assertExists()
+        compose.onNodeWithText("Status").assertDoesNotExist()
+        compose.onNodeWithText("Vitals").assertDoesNotExist()
+    }
+
+    @Test
+    fun `titles the vitals of a tablet which reports those alone`() {
+        show(tablet(status = null))
+
+        compose.onNodeWithText("Status").assertDoesNotExist()
+        compose.onNode(hasText("Vitals") and isHeading()).assertExists()
+        assertRow("Uptime", "1 d 2 h")
+        compose.onNodeWithText("This tablet's version is too old to report more").assertExists()
+    }
+
+    @Test
+    fun `a field spans the screen from edge to edge`() {
+        show(tablet())
+
+        val field = compose.onNode(hasText("ID") and hasText("a1b2c3d4e5f6")).getBoundsInRoot()
+
+        assertEquals(0.dp, field.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, field.right)
+    }
+
+    @Test
+    fun `shows that it is loading in the middle of the screen's width until the tablet is known`() {
+        compose.setContent {
+            DeviceDetailScreen(null, onBack = {}, onScreenshot = NO_SCREENSHOT, onCheckForUpdate = NO_UPDATE)
+        }
+
+        val spinner = compose.onNodeWithContentDescription("Loading").assertIsDisplayed().getBoundsInRoot()
+        val screen = compose.onRoot().getBoundsInRoot()
+
+        assertEquals((screen.left + screen.right).value / 2, (spinner.left + spinner.right).value / 2, 1f)
+        compose.onNodeWithText("Actions").assertDoesNotExist()
     }
 
     @Test

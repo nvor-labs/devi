@@ -5,9 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -70,6 +75,16 @@ class OpenPullRequestTest {
 
         assertEquals(listOf("PR_1"), asked)
         compose.onNodeWithText("+12 −3, 4 files").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the merge button is as far from the screen's edges as what is above it`() {
+        open()
+
+        val button = compose.onNode(hasClickAction() and hasText("Merge")).getBoundsInRoot()
+
+        assertEquals(16.dp, button.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right - 16.dp, button.right)
     }
 
     @Test

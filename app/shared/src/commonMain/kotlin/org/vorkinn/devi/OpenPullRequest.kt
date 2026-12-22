@@ -1,6 +1,5 @@
 package org.vorkinn.devi
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -78,6 +76,7 @@ fun OpenPullRequest(
             retries++
         },
     ) {
-        pullRequest?.let { MergeButton(it, onMerge, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        // The bar it sits in keeps it clear of the edges.
+        pullRequest?.let { MergeButton(it, onMerge) }
     }
 }

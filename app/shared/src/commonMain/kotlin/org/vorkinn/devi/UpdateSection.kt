@@ -42,14 +42,14 @@ internal fun UpdateSection(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(check, Modifier.fillMaxWidth(), enabled = !checking) {
+        OutlinedButton(check, Modifier.fillMaxWidth(), enabled = !checking, shape = MaterialTheme.shapes.medium) {
             Text(if (checking) "Checking for update…" else "Check for update")
         }
         result?.let {
             val color =
                 if (it is UpdateResult.Refused) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant
-            Text(it.inWords(), color = color)
+            Text(it.inWords(), color = color, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

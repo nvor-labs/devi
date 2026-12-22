@@ -10,7 +10,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -168,5 +170,38 @@ class AlertsScreenTest {
 
         compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
         compose.onNodeWithText("No alerts yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows that it is loading in the middle of the screen's width`() {
+        show(null)
+
+        val spinner = compose.onNodeWithContentDescription("Loading").getBoundsInRoot()
+        val screen = compose.onRoot().getBoundsInRoot()
+
+        assertEquals((screen.left + screen.right).value / 2, (spinner.left + spinner.right).value / 2, 1f)
+    }
+
+    @Test
+    fun `an alert spans the screen from edge to edge, whether or not it can be tapped`() {
+        show(alert("Backup failed", link), alert("Backup done", link.copy(link = null)))
+
+        val screen = compose.onRoot().getBoundsInRoot()
+        for (title in listOf("Backup failed", "Backup done")) {
+            val row = compose.onNodeWithText(title).getBoundsInRoot()
+            assertEquals(0.dp, row.left, "The left edge of $title")
+            assertEquals(screen.right, row.right, "The right edge of $title")
+        }
+    }
+
+    @Test
+    fun `what is said above the alerts lines up with what they say`() {
+        show(listOf(alert("Backup failed", link)), notice = "\"Approve\" wasn't sent. It can no longer be answered")
+
+        val notice = compose.onNodeWithText("\"Approve\" wasn't sent. It can no longer be answered").getBoundsInRoot()
+        val title = compose.onNodeWithText("Backup failed", useUnmergedTree = true).getBoundsInRoot()
+
+        assertEquals(title.left, notice.left)
+        assertTrue(notice.bottom < title.top, "It ends at ${notice.bottom}, and the alert starts at ${title.top}")
     }
 }

@@ -1,12 +1,12 @@
 package org.vorkinn.devi
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,16 +33,22 @@ fun AlertCard(
     onAnswer: (choice: String) -> Unit = {},
 ) {
     val subject = alert.notification.subject
-    val content =
-        @Composable {
+    val tap =
+        if (subject is Subject.Sender && subject.link == null) {
+            // Read out as a whole, as one which can be tapped is.
+            Modifier.semantics(mergeDescendants = true) {}
+        } else {
+            Modifier.clickable(onClick = onClick)
+        }
+    Column(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().then(tap).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             AlertText(alert, now)
             Choices(alert, answering, onAnswer)
         }
-    if (subject is Subject.Sender && subject.link == null) {
-        // Read out as one, as a card which can be tapped is.
-        Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) { content() }
-    } else {
-        Card(onClick, modifier.fillMaxWidth()) { content() }
+        RowDivider()
     }
 }
 
@@ -52,7 +58,7 @@ fun AlertCard(
 private fun Choices(alert: SentNotification, answering: Answering?, onAnswer: (String) -> Unit) {
     val choices = alert.notification.choices
     if (choices.isEmpty()) return
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val answer = alert.answer
         if (answer != null) {
             Text("You chose ${answer.choice}", style = MaterialTheme.typography.labelLarge)
@@ -63,6 +69,7 @@ private fun Choices(alert: SentNotification, answering: Answering?, onAnswer: (S
                     OutlinedButton(
                         onClick = { onAnswer(choice) },
                         enabled = answering == null || answering.failure != null,
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(choice)
                     }
@@ -78,7 +85,7 @@ private fun Choices(alert: SentNotification, answering: Answering?, onAnswer: (S
 @Composable
 private fun AlertText(alert: SentNotification, now: Instant, modifier: Modifier = Modifier) {
     val (title, body, subject) = alert.notification
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         // An app can send a title alone.
         if (body.isNotEmpty()) Text(body, style = MaterialTheme.typography.bodyMedium)
