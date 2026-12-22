@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +41,7 @@ internal fun UpdateSection(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(check, Modifier.fillMaxWidth(), enabled = !checking, shape = MaterialTheme.shapes.medium) {
+        DeviOutlinedButton(check, Modifier.fillMaxWidth(), enabled = !checking) {
             Text(if (checking) "Checking for update…" else "Check for update")
         }
         result?.let {

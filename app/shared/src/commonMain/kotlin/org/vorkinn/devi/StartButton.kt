@@ -118,6 +118,8 @@ internal fun StartDialog(
     var picked by remember { mutableStateOf(preselected) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // The bars' colour, which what the explanation warns of in red is legible on.
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         confirmButton = { TextButton({ onConfirm(picked) }) { Text("$action $picked") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         title = { Text("$action?") },

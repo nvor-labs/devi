@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -66,10 +65,9 @@ private fun Choices(alert: SentNotification, answering: Answering?, onAnswer: (S
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 choices.forEach { choice ->
                     // Off while one is on its way, and on again if it didn't arrive.
-                    OutlinedButton(
+                    DeviOutlinedButton(
                         onClick = { onAnswer(choice) },
                         enabled = answering == null || answering.failure != null,
-                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(choice)
                     }

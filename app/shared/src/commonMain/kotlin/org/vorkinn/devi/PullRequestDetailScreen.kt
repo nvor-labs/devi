@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,7 +71,15 @@ fun PullRequestDetailScreen(
             DeviTopAppBar(
                 title = {
                     pullRequest?.let {
-                        Text("${it.repo} #${it.number}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val type = MaterialTheme.typography
+                        Text(
+                            "${it.repo} #${it.number}",
+                            // Smaller rather than cut off, and cut off at the start if it must be: the number,
+                            // which is shown nowhere else, is at the end.
+                            autoSize = TextAutoSize.StepBased(type.bodyMedium.fontSize, type.titleLarge.fontSize),
+                            maxLines = 1,
+                            overflow = TextOverflow.StartEllipsis,
+                        )
                     }
                 },
                 navigationIcon = { BackButton(onBack) },

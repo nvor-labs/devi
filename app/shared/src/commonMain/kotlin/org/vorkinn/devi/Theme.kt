@@ -38,8 +38,8 @@ private val NAVY_LILAC = Color(0xFFC9BFFF)
 private val NAVY_ON_LILAC = Color(0xFF1F1A52)
 private val NAVY_LILAC_CONTAINER = Color(0xFF3A3477)
 private val NAVY_ON_LILAC_CONTAINER = Color(0xFFE8E3FF)
-// Light enough to read on the navy, with little enough blue in it to stay plainly red.
-private val NAVY_ERROR = Color(0xFFE5484C)
+// Light enough to read on the navy and on the bars, with little enough blue in it to stay plainly red.
+private val NAVY_ERROR = Color(0xFFFF4C4C)
 private val NAVY_ON_ERROR = Color(0xFF2D0508)
 private val NAVY_ERROR_CONTAINER = Color(0xFF5C1A20)
 private val NAVY_ON_ERROR_CONTAINER = Color(0xFFFFD9DB)
@@ -64,6 +64,8 @@ private val SLATE_ON_TEAL_CONTAINER = Color(0xFF073442)
 private val SLATE_INDIGO = Color(0xFF5B4BC4)
 private val SLATE_INDIGO_CONTAINER = Color(0xFFE4DFFF)
 private val SLATE_ON_INDIGO_CONTAINER = Color(0xFF1A1160)
+// A shade darker than the red of the dots and badges, which is too faint for small text on the bars.
+private val SLATE_ERROR = Color(0xFFC01F2B)
 private val SLATE_ERROR_CONTAINER = Color(0xFFFFDAD9)
 private val SLATE_ON_ERROR_CONTAINER = Color(0xFF5C0A12)
 
@@ -131,8 +133,7 @@ internal val DeviLightColorScheme =
         surfaceTint = SLATE_BLUE,
         inverseSurface = NAVY_BAR,
         inverseOnSurface = NAVY_TEXT,
-        // The same red as the dots and badges for what needs a look.
-        error = BAD_COLOR,
+        error = SLATE_ERROR,
         onError = Color.White,
         errorContainer = SLATE_ERROR_CONTAINER,
         onErrorContainer = SLATE_ON_ERROR_CONTAINER,

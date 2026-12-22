@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,7 +58,7 @@ internal fun ScreenshotSection(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(take, Modifier.fillMaxWidth(), enabled = !taking, shape = MaterialTheme.shapes.medium) {
+        DeviOutlinedButton(take, Modifier.fillMaxWidth(), enabled = !taking) {
             Text(if (taking) "Taking screenshot…" else "Take screenshot")
         }
         when (val last = shown) {

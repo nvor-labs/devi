@@ -40,6 +40,7 @@ fun RestartButton(container: Container, enabled: Boolean, onRestart: () -> Unit,
     if (asking) {
         AlertDialog(
             onDismissRequest = { asking = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             confirmButton = {
                 TextButton(
                     onClick = {

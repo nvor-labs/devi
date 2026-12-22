@@ -105,6 +105,7 @@ private fun ConfirmMergeDialog(pr: PullRequest, onConfirm: () -> Unit, onDismiss
         }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         confirmButton = { TextButton(onConfirm) { Text(pr.mergeAction.label) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         title = { Text("${pr.mergeAction.label}?") },
