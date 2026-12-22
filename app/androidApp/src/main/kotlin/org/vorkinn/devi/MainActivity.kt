@@ -2,14 +2,16 @@ package org.vorkinn.devi
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +53,9 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Light icons in the status bar when the phone is dark and dark ones when it's light, as DeviTheme's top bar
+        // behind them is.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         authService = AuthorizationService(this)
         // The intent stays the same when Android brings the activity back.
@@ -61,13 +65,15 @@ class MainActivity : ComponentActivity() {
             loginLauncher.launch(authService.getAuthorizationRequestIntent(signInRequest(config!!)))
         }
         setContent {
-            val state = authState
-            if (state == null) {
-                Text("Logging in…")
-            } else {
-                val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
-                App(client, destination, onDestinationShow = { destination = null })
-                Notifications(client)
+            DeviTheme {
+                val state = authState
+                if (state == null) {
+                    LoggingInScreen()
+                } else {
+                    val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
+                    App(client, destination, onDestinationShow = { destination = null })
+                    Notifications(client)
+                }
             }
         }
     }
@@ -114,5 +120,5 @@ internal suspend fun AuthState.freshAccessToken(authService: AuthorizationServic
 @Preview
 @Composable
 private fun AppAndroidPreview() {
-    PullRequestList(emptyList())
+    DeviTheme { Surface { PullRequestList(emptyList()) } }
 }

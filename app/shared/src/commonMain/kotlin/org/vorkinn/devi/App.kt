@@ -1,5 +1,8 @@
 package org.vorkinn.devi
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -7,6 +10,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +26,16 @@ import org.vorkinn.devi.github.PullRequest
  */
 @Composable
 fun App(client: DeviClient, destination: Destination? = null, onDestinationShow: () -> Unit = {}) {
+    DeviTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Screens(client, destination, onDestinationShow)
+        }
+    }
+}
+
+/** Whichever screen the user's taps and [destination] lead to. */
+@Composable
+private fun Screens(client: DeviClient, destination: Destination?, onDestinationShow: () -> Unit) {
     val place = rememberPlace()
     val prsFlow = remember { client.pullRequests() }
     // Null until the first list arrives.

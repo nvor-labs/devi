@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the window shows until Compose draws: the light canvas of DeviTheme. -->
+    <style name="Theme.Devi" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F7FB</item>
+    </style>
+</resources>
