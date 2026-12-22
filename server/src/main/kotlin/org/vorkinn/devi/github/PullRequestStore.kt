@@ -74,7 +74,7 @@ class PullRequestStore(
         }
     }
 
-    /** Returns whether an open pull request it fetched doesn't yet say whether it can be merged. */
+    /** Returns whether GitHub hasn't yet worked out if each open pull request it fetched can be merged. */
     private suspend fun fetch(change: Change): Boolean {
         val fetched =
             try {
@@ -93,7 +93,10 @@ class PullRequestStore(
                 log.error("Couldn't fetch {}, keeping what there was", change, e)
                 return false
             }
-        return fetched.any { it.mergeableState == PullRequestMergeableState.UNKNOWN }
+        return fetched.any {
+            it.mergeableState == PullRequestMergeableState.UNKNOWN ||
+                it.mergeStateStatus == PullRequestMergeStateStatus.UNKNOWN
+        }
     }
 
     /** Puts the pull request in the list, or takes it out if it's no longer open. Returns it if it's open. */

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
 import org.vorkinn.devi.github.graphql.builder.*
+import org.vorkinn.devi.github.graphql.type.MergeStateStatus
 import org.vorkinn.devi.github.graphql.type.MergeableState
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 import org.vorkinn.devi.github.graphql.type.StatusState
@@ -68,6 +69,26 @@ class GitHubClientTest {
     }
 
     @Test
+    fun `each pull request says which repository it is in and how to ask for it`() = runTest {
+        mockServer.enqueueSearchResult(pullRequestJson(number = 7, mergeStateStatus = "BLOCKED"))
+        val pr = getOpenPullRequests().single()
+        assertEquals("PR_7", pr.id)
+        assertEquals("nvor-labs/devi", pr.repo)
+        assertEquals("0123456789abcdef0123456789abcdef01234567", pr.headRefOid)
+        assertEquals(PullRequestMergeStateStatus.BLOCKED, pr.mergeStateStatus)
+    }
+
+    @Test
+    fun `every merge state status is mapped`() {
+        val mapped =
+            MergeStateStatus.knownEntries.map { status ->
+                val data = prData(mergeStateStatus = status)
+                data.repository!!.pullRequest!!.pullRequestFields.toPullRequest().mergeStateStatus.name
+            }
+        assertEquals(MergeStateStatus.knownEntries.map { it.rawValue }, mapped)
+    }
+
+    @Test
     fun `timestamps are parsed`() = runTest {
         mockServer.enqueueJson(
             """
@@ -76,6 +97,8 @@ class GitHubClientTest {
                 "repository": {
                   "pullRequest": {
                     "__typename": "PullRequest",
+                    "id": "PR_1",
+                    "repository": { "nameWithOwner": "nvor-labs/devi" },
                     "number": 1,
                     "title": "Add webhooks",
                     "url": "https://github.com/nvor-labs/devi/pull/1",
@@ -84,8 +107,10 @@ class GitHubClientTest {
                     "isDraft": false,
                     "baseRefName": "main",
                     "headRefName": "feature/add-webhooks",
+                    "headRefOid": "0123456789abcdef0123456789abcdef01234567",
                     "statusCheckRollup": null,
                     "mergeable": "MERGEABLE",
+                    "mergeStateStatus": "CLEAN",
                     "autoMergeRequest": { "enabledAt": "2026-01-02T03:04:05Z" },
                     "viewerCanEnableAutoMerge": true,
                     "updatedAt": "2026-02-03T04:05:06Z"
@@ -201,9 +226,12 @@ class GitHubClientTest {
     private fun prData(
         state: ApolloPullRequestState = ApolloPullRequestState.OPEN,
         isDraft: Boolean = false,
+        mergeStateStatus: MergeStateStatus = MergeStateStatus.CLEAN,
     ) = GetPullRequestQuery.Data {
         repository = buildRepository {
             pullRequest = buildPullRequest {
+                this.id = "PR_1"
+                this.repository = buildRepository { nameWithOwner = "nvor-labs/devi" }
                 this.number = 1
                 this.title = "Add webhooks"
                 this.url = "https://github.com/nvor-labs/devi/pull/1"
@@ -211,9 +239,11 @@ class GitHubClientTest {
                 this.isDraft = isDraft
                 this.baseRefName = "main"
                 this.headRefName = "feature/add-webhooks"
+                this.headRefOid = "0123456789abcdef0123456789abcdef01234567"
                 this.author = buildUser { login = "nvorkinn" }
                 this.statusCheckRollup = buildStatusCheckRollup { this.state = StatusState.SUCCESS }
                 this.mergeable = MergeableState.MERGEABLE
+                this.mergeStateStatus = mergeStateStatus
                 this.autoMergeRequest = null
                 this.viewerCanEnableAutoMerge = true
                 this.updatedAt = Instant.DISTANT_PAST

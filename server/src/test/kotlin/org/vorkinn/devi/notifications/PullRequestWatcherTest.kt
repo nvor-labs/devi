@@ -9,6 +9,7 @@ import org.vorkinn.devi.github.PullRequestCheckState.ERROR
 import org.vorkinn.devi.github.PullRequestCheckState.FAILURE
 import org.vorkinn.devi.github.PullRequestCheckState.PENDING
 import org.vorkinn.devi.github.PullRequestCheckState.SUCCESS
+import org.vorkinn.devi.github.PullRequestMergeStateStatus
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestMergeableState.CONFLICTING
 import org.vorkinn.devi.github.PullRequestMergeableState.MERGEABLE
@@ -27,6 +28,8 @@ class PullRequestWatcherTest {
         autoMerge: Boolean = false,
     ) =
         PullRequest(
+            id = "PR_$number",
+            repo = "nvor-labs/devi",
             number = number,
             title = "Add webhooks",
             url = "https://github.com/nvor-labs/devi/pull/$number",
@@ -34,8 +37,10 @@ class PullRequestWatcherTest {
             state = state,
             baseRefName = "main",
             headRefName = "feature/add-webhooks",
+            headRefOid = "0123456789abcdef0123456789abcdef01234567",
             statusCheckRollupState = checks,
             mergeableState = mergeable,
+            mergeStateStatus = PullRequestMergeStateStatus.CLEAN,
             autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z").takeIf { autoMerge },
             viewerCanEnableAutoMerge = true,
             updatedAt = Instant.parse("2026-01-02T03:04:06Z"),

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -34,6 +35,21 @@ class AppTest {
 
         compose.onNodeWithText("Add webhooks").assertIsDisplayed()
         compose.onNodeWithText("Fix deploy").assertIsDisplayed()
+    }
+
+    @Test
+    fun `tapping a pull request opens it by id`() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            PullRequestList(
+                listOf(pullRequest(1, "Add webhooks"), pullRequest(2, "Fix deploy")),
+                onOpen = { opened += it },
+            )
+        }
+
+        compose.onNodeWithText("Fix deploy").performClick()
+
+        assertEquals(listOf("PR_2"), opened)
     }
 
     @Test
