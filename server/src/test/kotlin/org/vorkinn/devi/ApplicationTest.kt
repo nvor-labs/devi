@@ -44,6 +44,7 @@ import org.vorkinn.devi.github.PullRequestCheck
 import org.vorkinn.devi.github.PullRequestCheckStatus
 import org.vorkinn.devi.github.SECRET
 import org.vorkinn.devi.github.checkRunJson
+import org.vorkinn.devi.github.enqueueJson
 import org.vorkinn.devi.github.enqueueMergeTarget
 import org.vorkinn.devi.github.enqueueMutationSuccess
 import org.vorkinn.devi.github.enqueueNode
@@ -53,6 +54,10 @@ import org.vorkinn.devi.github.gitHubApolloClient
 import org.vorkinn.devi.github.pullRequestDetailJson
 import org.vorkinn.devi.github.pullRequestJson
 import org.vorkinn.devi.github.sign
+import org.vorkinn.devi.hosts.HostService
+import org.vorkinn.devi.hosts.TailscaleClient
+import org.vorkinn.devi.hosts.host
+import org.vorkinn.devi.hosts.tailscaleDeviceJson
 import org.vorkinn.devi.notifications.Installations
 import org.vorkinn.devi.notifications.NotificationService
 
@@ -217,6 +222,31 @@ class ApplicationTest {
 
         assertEquals(listOf(device()), devices)
         assertEquals(listOf(container()), containers)
+    }
+
+    @Test
+    fun `the tailnet's hosts reach clients over RPC`() = testApplication {
+        val tailscale = MockServer()
+        tailscale.enqueueJson("""{ "access_token": "test-token", "expires_in": 3600 }""")
+        tailscale.enqueueJson("""{ "devices": [${tailscaleDeviceJson("nikolai-server")}] }""")
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1")),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                tailscale = TailscaleClient("test-id", "test-secret", tailscale.url().removeSuffix("/")),
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val hosts = withTimeout(10.seconds) { rpcClient.withService<HostService>().hosts().first() }
+
+        assertEquals(listOf(host("nikolai-server")), hosts)
     }
 
     @Test
