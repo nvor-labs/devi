@@ -15,7 +15,10 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
 
+    implementation(libs.appauth)
+
     implementation(libs.compose.uiToolingPreview)
+    implementation(libs.compose.material3)
     debugImplementation(libs.compose.uiTooling)
 }
 
@@ -33,6 +36,7 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        manifestPlaceholders["appAuthRedirectScheme"] = "org.vorkinn.devi"
     }
     packaging {
         resources {

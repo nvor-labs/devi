@@ -11,6 +11,7 @@ androidx-testRunner = "1.7.0"
 apollo = "5.2.0"
 apollo-adapters = "0.8.0"
 apollo-mockserver = "0.3.1"
+appauth = "0.11.1"
 composeMultiplatform = "1.13.0"
 kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
@@ -27,6 +28,7 @@ androidx-lifecycle-runtimeCompose = { module = "androidx.lifecycle:lifecycle-run
 apollo-adapters-core = { module = "com.apollographql.adapters:apollo-adapters-core", version.ref = "apollo-adapters" }
 apollo-runtime = { module = "com.apollographql.apollo:apollo-runtime", version.ref = "apollo" }
 apollo-mockServer = { module = "com.apollographql.mockserver:apollo-mockserver", version.ref = "apollo-mockserver" }
+appauth = { module = "net.openid:appauth", version.ref = "appauth" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
