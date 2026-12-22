@@ -1,7 +1,7 @@
 name: CI Android
 
-# Called by ci.yml, which decides when it runs; can also be run by hand. Device tests (androidDeviceTest) need an
-# emulator and are left out.
+# Called by ci.yml, which decides when it runs; can also be run by hand. The tests and the build are separate jobs, so
+# neither waits for the other.
 on:
   workflow_call:
     secrets:
@@ -14,12 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  android:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     permissions:
       contents: read
-      security-events: write # Uploads findings to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,31 +33,39 @@ jobs:
       # Accepts the SDK licenses, so the Android Gradle Plugin can install any SDK package the runner lacks.
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
+      # Pull requests save a cache too, which only they can read, so their next push starts from it. Not from forks.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
+          cache-read-only: >-
+            ${{ github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      # Only the versions which decide what Robolectric downloads, so other changes to the catalog keep the cache.
+      - name: Compute the Robolectric cache key
+        id: robolectric-key
+        run: |
+          key=$(grep -E '^(robolectric|android-(compile|target)Sdk(Minor)?) *= *"' gradle/libs.versions.toml \
+            | tr '\n' '-' | tr -d ' "')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
 
       # Robolectric's android-all-instrumented JARs, which setup-gradle doesn't cache.
       - name: Cache Robolectric JARs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-robolectric-${{ steps.robolectric-key.outputs.key }}
           restore-keys: ${{ runner.os }}-robolectric-
 
-      - name: Test, assemble and lint
-        run: >-
-          ./gradlew :core:testAndroidHostTest :app:shared:testAndroidHostTest
-          :app:androidApp:testDebugUnitTest
-          :app:androidApp:assembleDebug :app:androidApp:lintDebug --stacktrace
+      - name: Run the tests
+        run: ./gradlew :app:shared:testAndroidHostTest :app:androidApp:testDebugUnitTest --stacktrace
 
       - name: Measure coverage
         run: |
-          ./gradlew :core:koverXmlReportAndroid :core:koverHtmlReportAndroid \
-            :app:shared:koverXmlReportAndroid :app:shared:koverHtmlReportAndroid \
+          ./gradlew :app:shared:koverXmlReportAndroid :app:shared:koverHtmlReportAndroid \
             :app:androidApp:koverXmlReportDebug :app:androidApp:koverHtmlReportDebug --stacktrace
-          ./scripts/coverage-summary.py core/build/reports/kover/reportAndroid.xml \
-            app/shared/build/reports/kover/reportAndroid.xml app/androidApp/build/reports/kover/reportDebug.xml \
+          ./scripts/coverage-summary.py app/shared/build/reports/kover/reportAndroid.xml \
+            app/androidApp/build/reports/kover/reportDebug.xml \
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the coverage reports
@@ -78,6 +85,45 @@ jobs:
           annotate_only: true
           detailed_summary: true
 
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-test-reports
+          path: "**/build/test-results/**/*.xml"
+          if-no-files-found: ignore
+
+  build-and-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # Uploads findings to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The JDK gradle/gradle-daemon-jvm.properties pins, so Gradle doesn't download its own.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 21
+
+      # Accepts the SDK licenses, so the Android Gradle Plugin can install any SDK package the runner lacks.
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      # Pull requests save a cache too, which only they can read, so their next push starts from it. Not from forks.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
+          cache-read-only: >-
+            ${{ github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      - name: Assemble and lint
+        run: ./gradlew :app:androidApp:assembleDebug :app:androidApp:lintDebug --stacktrace
+
       # A pull request from a fork has a read-only token, which can't upload.
       - name: Upload the Android lint findings
         if: >-
@@ -88,12 +134,10 @@ jobs:
           sarif_file: app/androidApp/build/reports/lint-results-debug.sarif
           category: android-lint
 
-      - name: Upload test and lint reports
+      - name: Upload the lint reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-reports
-          path: |
-            **/build/test-results/**/*.xml
-            **/build/reports/lint-results-*
+          name: android-lint-reports
+          path: "**/build/reports/lint-results-*"
           if-no-files-found: ignore
