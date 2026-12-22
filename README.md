@@ -128,6 +128,12 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   restart every container it lists, in production too, and Devi's own, which leaves the app without an answer. Each
   host's address and public key are in docker-compose.yml. To restart containers when running locally, set
   `COUNTDOWN_DEV_SSH_HOST`, `COUNTDOWN_DEV_SSH_HOST_KEY` and `RESTART_SSH_PRIVATE_KEY_BASE64`.
+- **A container's logs:** the button beside the one for restarting opens VictoriaLogs' own UI in the browser, at
+  `logs.countdown.build` for dev and `logs.countdown.run` for production, on what the container logged in the last
+  hour. It asks for `{service="<the container's name>"}`, on whichever host. That finds the containers whose Compose
+  file sets Docker's log tag to their name, as countdown-server's and countdown's do. The others on nikolai-server,
+  Devi's own among them, are shipped without a `service`, so their button opens an empty result. The server has no part
+  in it: the app builds the link.
 - **Screenshots of tablets:** the button on a tablet's page has the server sign in to its Pi over
   [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `admin`, and run the `kiosk-screenshot` which every
   tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. The app only does when someone
