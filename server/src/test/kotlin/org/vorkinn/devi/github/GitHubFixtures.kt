@@ -13,19 +13,28 @@ fun MockServer.enqueueJson(body: String) = enqueue(
 fun MockServer.enqueueSearchResult(nodes: String) =
     enqueueJson("""{ "data": { "search": { "nodes": [$nodes] } } }""")
 
-fun pullRequestJson(number: Int, isDraft: Boolean = false) = """
+fun MockServer.enqueuePullRequest(node: String) =
+    enqueueJson("""{ "data": { "repository": { "pullRequest": $node } } }""")
+
+fun pullRequestJson(
+    number: Int,
+    isDraft: Boolean = false,
+    title: String = "Add webhooks",
+    state: String = "OPEN",
+    mergeable: String = "MERGEABLE",
+) = """
     {
       "__typename": "PullRequest",
       "number": $number,
-      "title": "Add webhooks",
+      "title": "$title",
       "url": "https://github.com/nvor-labs/devi/pull/$number",
-      "state": "OPEN",
+      "state": "$state",
       "isDraft": $isDraft,
       "author": { "__typename": "User", "login": "nvorkinn" },
       "baseRefName": "main",
       "headRefName": "feature/add-webhooks",
       "statusCheckRollup": { "state": "SUCCESS" },
-      "mergeable": "MERGEABLE",
+      "mergeable": "$mergeable",
       "autoMergeRequest": null,
       "viewerCanEnableAutoMerge": true,
       "updatedAt": "2026-02-03T04:05:06Z"
