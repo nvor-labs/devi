@@ -21,6 +21,8 @@ import kotlinx.rpc.withService
 
 class GitHubServiceImplTest {
 
+    private val unreachableGitHub = GitHubClient(gitHubApolloClient("test-token", "http://127.0.0.1:1"))
+
     @Test
     fun `client receives current pull requests and then updates`() = testApplication {
         val open =
@@ -40,6 +42,7 @@ class GitHubServiceImplTest {
                 mergeStateStatus = PullRequestMergeStateStatus.BLOCKED,
                 autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z"),
                 viewerCanEnableAutoMerge = true,
+                mergeAction = MergeAction.MergeWhenGreen,
                 updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
             )
         val merged =
@@ -54,7 +57,7 @@ class GitHubServiceImplTest {
         routing {
             rpc("/rpc") {
                 rpcConfig { serialization { json() } }
-                registerService<GitHubService> { GitHubServiceImpl(prs) }
+                registerService<GitHubService> { GitHubServiceImpl(prs, unreachableGitHub) }
             }
         }
         val rpcClient = createClient {

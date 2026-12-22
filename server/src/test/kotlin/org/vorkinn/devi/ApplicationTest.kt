@@ -2,6 +2,7 @@ package org.vorkinn.devi
 
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
+import com.apollographql.mockserver.awaitRequest
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -26,7 +27,10 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.SECRET
+import org.vorkinn.devi.github.enqueueMergeTarget
+import org.vorkinn.devi.github.enqueueMutationSuccess
 import org.vorkinn.devi.github.enqueuePullRequest
 import org.vorkinn.devi.github.enqueueSearchResult
 import org.vorkinn.devi.github.gitHubApolloClient
@@ -153,5 +157,39 @@ class ApplicationTest {
         withTimeout(10.seconds) { rpcClient.withService<NotificationService>().register("phone") }
 
         assertEquals(setOf("phone"), Installations(file).all())
+    }
+
+    @Test
+    fun `a merge asked for over RPC is carried out`() = testApplication {
+        val gitHub = MockServer()
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+            )
+        }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+        val service = rpcClient.withService<GitHubService>()
+
+        val results =
+            withTimeout(10.seconds) {
+                // The first fetch of the list, before which the merge's answers can't be queued.
+                gitHub.enqueueSearchResult("")
+                startApplication()
+                gitHub.awaitRequest()
+                gitHub.enqueueMergeTarget(pullRequestJson(number = 1))
+                gitHub.enqueueMutationSuccess("mergePullRequest")
+                val merged = service.merge("PR_1", "0123456789abcdef0123456789abcdef01234567")
+                gitHub.enqueueMergeTarget(pullRequestJson(number = 1, autoMergeEnabled = true))
+                listOf(merged, service.merge("PR_1", "0123456789abcdef0123456789abcdef01234567"))
+            }
+
+        assertEquals(listOf(MergeResult.Merged, MergeResult.Refused("Merges when green")), results)
     }
 }

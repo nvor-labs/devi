@@ -1,0 +1,5 @@
+mutation EnablePullRequestAutoMerge($id: ID!, $headRefOid: GitObjectID!, $method: PullRequestMergeMethod!) {
+    enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $headRefOid, mergeMethod: $method }) {
+        pullRequest { id }
+    }
+}
