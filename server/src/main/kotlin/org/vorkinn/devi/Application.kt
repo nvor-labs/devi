@@ -36,6 +36,8 @@ import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.devices.DeviceServiceImpl
 import org.vorkinn.devi.devices.DeviceStatusStore
+import org.vorkinn.devi.devices.Screenshots
+import org.vorkinn.devi.devices.TabletSsh
 import org.vorkinn.devi.devices.deviceBrokers
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubRestClient
@@ -118,6 +120,7 @@ fun Application.module(
         DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher(centre::send))
     }
     val restarters = restartHosts.mapValues { (_, host) -> ContainerRestarter(host)::restart }
+    val screenshots = tailscale?.let { Screenshots(it::hosts, TabletSsh()::screenshot) }
 
     install(Krpc)
     launch { store.run() }
@@ -136,7 +139,7 @@ fun Application.module(
                 registerService<ReleaseService> {
                     ReleaseServiceImpl(releases.projects, releaseClient, releases::refresh)
                 }
-                registerService<DeviceService> { DeviceServiceImpl(devices) }
+                registerService<DeviceService> { DeviceServiceImpl(devices, screenshots?.let { it::take }) }
                 registerService<ContainerService> { ContainerServiceImpl(containers, restarters) }
                 registerService<HostService> { HostServiceImpl { tailscale?.hosts().orEmpty() } }
                 registerService<NotificationService> { NotificationServiceImpl(installations, centre) }
