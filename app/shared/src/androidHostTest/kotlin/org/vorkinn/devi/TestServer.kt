@@ -20,7 +20,9 @@ import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerService
+import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.Device
+import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeAction
@@ -51,6 +53,9 @@ fun withServer(
     register: suspend (installationId: String) -> Unit = {},
     detail: suspend (id: String) -> PullRequestDetail = { error("No detail of $it") },
     merge: suspend (id: String, headRefOid: String) -> MergeResult = { _, _ -> MergeResult.Merged },
+    restart: suspend (environment: DeviceEnvironment, host: String, name: String) -> RestartResult = { _, _, _ ->
+        RestartResult.Restarted
+    },
     devices: Flow<List<Device>> = flowOf(emptyList()),
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
@@ -89,6 +94,12 @@ fun withServer(
                         registerService<ContainerService> {
                             object : ContainerService {
                                 override fun containers() = containers
+
+                                override suspend fun restart(
+                                    environment: DeviceEnvironment,
+                                    host: String,
+                                    name: String,
+                                ) = restart.invoke(environment, host, name)
                             }
                         }
                         registerService<HostService> {

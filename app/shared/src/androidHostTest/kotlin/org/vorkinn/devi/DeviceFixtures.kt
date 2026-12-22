@@ -3,12 +3,14 @@ package org.vorkinn.devi
 import androidx.compose.ui.test.MainTestClock
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
 import org.junit.rules.ExternalResource
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerHealth
@@ -79,6 +81,9 @@ fun container(
     finishedAt: Instant? = null,
     age: Duration = 1.minutes,
 ) = Container(host, name, environment, project, status, exitCode, health, START - 2.hours, finishedAt, START - age)
+
+/** For a list in which nothing is restarted. */
+val NO_RESTARTS = Restarts(CoroutineScope(EmptyCoroutineContext)) { error("${it.name} was restarted") }
 
 /** A server on the tailnet, which is online unless it has a [lastSeen]. */
 fun host(

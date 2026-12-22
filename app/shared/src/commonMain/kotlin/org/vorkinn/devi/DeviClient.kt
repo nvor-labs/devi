@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.withService
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.ContainerService
+import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
@@ -31,6 +32,9 @@ private val NOT_KNOWN_TO_HAVE_STARTED =
     StartResult.Refused(
         "No answer from the server. It may have started all the same, so check GitHub before trying again"
     )
+
+/** Longer than the server waits for the host, which has more to tell than that there was no answer. */
+private val RESTART_TIMEOUT = 75.seconds
 
 class DeviClient(
     accessToken: suspend () -> String? = { null },
@@ -87,38 +91,28 @@ class DeviClient(
      * may have been merged all the same, which the reason of the [MergeResult.Refused] returned says.
      */
     suspend fun merge(id: String, headRefOid: String): MergeResult =
-        askOnce(
-            "merge $id",
-            unanswered =
-                MergeResult.Refused("No answer from the server, so check the pull request before trying again"),
-        ) {
-            server.connected { withService<GitHubService>().merge(id, headRefOid) }
-        }
+        server.askedOnce(ANSWER_TIMEOUT) { withService<GitHubService>().merge(id, headRefOid) }
+            ?: MergeResult.Refused("No answer from the server, so check the pull request before trying again")
+
+    /**
+     * Has the server restart [container], as [ContainerService.restart] describes. Like [merge] it's asked once, and
+     * without an answer it may have been restarted all the same. Restarting the server's own container never gets one.
+     */
+    suspend fun restart(container: Container): RestartResult =
+        server.askedOnce(RESTART_TIMEOUT) {
+            withService<ContainerService>().restart(container.environment, container.host, container.name)
+        } ?: RestartResult.Refused("No answer from the server, so check the container before trying again")
 
     /**
      * Has the server publish a release, as [ReleaseService.release] describes. It's asked once: without an answer, it
      * may have started all the same, which the reason of the [StartResult.Refused] returned says.
      */
     suspend fun release(repo: String, tag: String, commit: String): StartResult =
-        askOnce("release $repo $tag", NOT_KNOWN_TO_HAVE_STARTED) {
-            server.connected { withService<ReleaseService>().release(repo, tag, commit) }
-        }
+        server.askedOnce(ANSWER_TIMEOUT) { withService<ReleaseService>().release(repo, tag, commit) }
+            ?: NOT_KNOWN_TO_HAVE_STARTED
 
     /** Has the server start a promotion, as [ReleaseService.promote] describes. It's asked once, as in [release]. */
     suspend fun promote(repo: String, tag: String): StartResult =
-        askOnce("promote $repo $tag", NOT_KNOWN_TO_HAVE_STARTED) {
-            server.connected { withService<ReleaseService>().promote(repo, tag) }
-        }
+        server.askedOnce(ANSWER_TIMEOUT) { withService<ReleaseService>().promote(repo, tag) }
+            ?: NOT_KNOWN_TO_HAVE_STARTED
 }
-
-/** What [ask] returns, or [unanswered] if it fails or takes over 30 seconds. */
-@Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
-private suspend fun <T> askOnce(what: String, unanswered: T, ask: suspend () -> T): T =
-    try {
-        withTimeout(ANSWER_TIMEOUT) { ask() }
-    } catch (e: Exception) {
-        // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
-        currentCoroutineContext().ensureActive()
-        println("Couldn't $what: $e")
-        unanswered
-    }

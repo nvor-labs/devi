@@ -23,8 +23,11 @@ import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerRestarter
 import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.containers.ContainerServiceImpl
+import org.vorkinn.devi.containers.RestartHost
+import org.vorkinn.devi.containers.restartHosts
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceBroker
 import org.vorkinn.devi.devices.DeviceEnvironment
@@ -75,6 +78,7 @@ fun Application.module(
     installationsFile: Path? = System.getenv("INSTALLATIONS_FILE")?.takeIf { it.isNotBlank() }?.let(Path::of),
     fcmServiceAccount: String? = System.getenv("FCM_SERVICE_ACCOUNT_BASE64")?.takeIf { it.isNotBlank() },
     deviceBrokers: Map<DeviceEnvironment, DeviceBroker> = deviceBrokers(System.getenv()),
+    restartHosts: Map<DeviceEnvironment, RestartHost> = restartHosts(System.getenv()),
     tailscale: TailscaleClient? = tailscaleClient(System.getenv()),
 ) {
     configureAuth(oidcIssuer, oidcClientId)
@@ -88,6 +92,7 @@ fun Application.module(
     val deviceStores = deviceBrokers.map { (environment, broker) ->
         DeviceStatusStore(environment, broker, devices, containers, ContainerWatcher { sender?.send(it) })
     }
+    val restarters = restartHosts.mapValues { (_, host) -> ContainerRestarter(host)::restart }
 
     install(Krpc)
     launch { store.run() }
@@ -106,7 +111,7 @@ fun Application.module(
                     ReleaseServiceImpl(releases.projects, releaseClient, releases::refresh)
                 }
                 registerService<DeviceService> { DeviceServiceImpl(devices) }
-                registerService<ContainerService> { ContainerServiceImpl(containers) }
+                registerService<ContainerService> { ContainerServiceImpl(containers, restarters) }
                 registerService<HostService> { HostServiceImpl { tailscale?.hosts().orEmpty() } }
                 registerService<NotificationService> { NotificationServiceImpl(installations) }
             }

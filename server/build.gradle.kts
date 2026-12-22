@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)
     implementation(libs.hivemq.mqttClient)
+    implementation(libs.jsch)
     implementation(libs.snakeyaml.engine)
     implementation(libs.apollo.runtime)
     implementation(libs.apollo.adapters.core)

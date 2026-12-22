@@ -37,6 +37,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
     // Leaving a screen mustn't cancel what the user has confirmed on it, so merges, releases and promotions run here.
     val confirmed = rememberCoroutineScope()
     val starts = remember { Starts(confirmed, client::release, client::promote) }
+    val restarts = rememberRestarts(client)
 
     BackToTab(place, prs, devices)
     val currentOnContainersShow by rememberUpdatedState(onContainersShow)
@@ -72,7 +73,7 @@ fun App(client: DeviClient, containersOf: DeviceEnvironment? = null, onContainer
                                 onEnvironmentChange,
                                 onOpen = { place.openDeviceId = it },
                             )
-                        AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange)
+                        AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange, restarts)
                         AppTab.HOSTS -> HostList(hosts)
                         AppTab.RELEASES -> ReleaseList(projects, starts)
                     }

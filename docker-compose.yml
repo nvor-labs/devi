@@ -25,6 +25,14 @@ services:
       COUNTDOWN_PROD_MQTT_HOST: countdown-prod.tail7c722e.ts.net
       COUNTDOWN_PROD_MQTT_PORT: "1883"
       COUNTDOWN_PROD_MQTT_PASSWORD: ${DEVI_COUNTDOWN_PROD_MQTT_PASSWORD:?the password of devi on production's broker}
+      # Each environment's host over SSH, where the server restarts containers as devi-restart, and the host's public key.
+      # The private key can do nothing else there: the hosts run one script whatever it asks for. Without its host here,
+      # an environment's containers can't be restarted.
+      COUNTDOWN_DEV_SSH_HOST: nikolai-server.tail7c722e.ts.net
+      COUNTDOWN_DEV_SSH_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBIqoo7M9E/5wbpxbagkge4q64ln9m0ZJ1BFLbXmAaib
+      COUNTDOWN_PROD_SSH_HOST: countdown-prod.tail7c722e.ts.net
+      COUNTDOWN_PROD_SSH_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDE7SJOPBPJzmvThfx1tpdNpMzPTUtNuJWI3T//9Rcrd
+      RESTART_SSH_PRIVATE_KEY_BASE64: ${DEVI_RESTART_SSH_PRIVATE_KEY_BASE64:?the private key of devi-restart in base64}
       # The Tailscale OAuth client which the server lists the tailnet's machines with. It may only read them.
       TAILSCALE_CLIENT_ID: ${DEVI_TAILSCALE_CLIENT_ID:?the ID of the Tailscale OAuth client}
       TAILSCALE_CLIENT_SECRET: ${DEVI_TAILSCALE_CLIENT_SECRET:?the secret of the Tailscale OAuth client}

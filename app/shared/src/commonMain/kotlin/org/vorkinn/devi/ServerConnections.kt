@@ -3,12 +3,15 @@ package org.vorkinn.devi
 import io.ktor.client.request.bearerAuth
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.krpc.ktor.client.KtorRpcClient
 import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
@@ -49,6 +52,18 @@ internal class ServerConnections(
             retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)
         }
     }
+
+    /** What [ask] returns, over a connection of its own, or null if it fails or takes longer than [timeout]. */
+    @Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
+    suspend fun <T : Any> askedOnce(timeout: Duration, ask: suspend KtorRpcClient.() -> T): T? =
+        try {
+            withTimeout(timeout) { connected(ask) }
+        } catch (e: Exception) {
+            // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
+            currentCoroutineContext().ensureActive()
+            println("No answer from the server: $e")
+            null
+        }
 
     /** Runs [block] over a new connection, which is closed afterwards. */
     suspend fun <T> connected(block: suspend KtorRpcClient.() -> T): T {
