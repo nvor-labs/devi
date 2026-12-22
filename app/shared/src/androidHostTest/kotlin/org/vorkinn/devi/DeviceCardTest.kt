@@ -1,11 +1,9 @@
 package org.vorkinn.devi
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -254,14 +252,13 @@ class DeviceCardTest {
     private fun assertDot(description: String, color: Color) {
         card("Kitchen").assert(hasContentDescription(description))
 
-        val pixels =
-            compose.onNodeWithContentDescription(description, useUnmergedTree = true).captureToImage().toPixelMap()
+        val pixels = compose.onNodeWithContentDescription(description, useUnmergedTree = true).captureRedrawn()
         assertEquals(color, pixels[pixels.width / 2, pixels.height / 2])
     }
 
     /** The colour behind the badge's text, in the middle of its top edge. */
     private fun badgeColor(text: String): Color {
-        val pixels = compose.onNodeWithText(text, useUnmergedTree = true).captureToImage().toPixelMap()
+        val pixels = compose.onNodeWithText(text, useUnmergedTree = true).captureRedrawn()
         return pixels[pixels.width / 2, 1]
     }
 }
