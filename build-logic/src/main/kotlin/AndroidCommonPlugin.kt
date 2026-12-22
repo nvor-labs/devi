@@ -12,7 +12,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
-/** The SDK levels and JVM target of the Android app and the multiplatform libraries. */
+/** The SDK levels, JVM target and lint of the Android app and the multiplatform libraries. */
 class AndroidCommonPlugin : Plugin<Project> {
     override fun apply(target: Project): Unit =
         with(target) {
@@ -44,6 +44,8 @@ class AndroidCommonPlugin : Plugin<Project> {
             }
 
             pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
+                // Without it, the Android Gradle plugin only lints the tests of a multiplatform library.
+                pluginManager.apply("com.android.lint")
                 extensions.configure<KotlinMultiplatformExtension> {
                     targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
                         compileSdk(compileSdkVersion)
