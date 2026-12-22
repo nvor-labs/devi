@@ -62,6 +62,14 @@ class ReleaseClientTest {
     }
 
     @Test
+    fun `another owner's repository isn't even asked for`() = runBlocking {
+        gitHub.repositories["someone/devi"] = repositoryJson("someone/devi")
+
+        assertEquals(null, gitHub.client().getRepository("someone/devi"))
+        assertEquals(emptyList<String>(), gitHub.requests)
+    }
+
+    @Test
     fun `runs are read in Devi's words`() = runBlocking {
         gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Add webhooks", branch = "v1.1.0"))
 

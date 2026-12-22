@@ -39,9 +39,11 @@ class ReleaseClient(private val apolloClient: ApolloClient, private val rest: Gi
         }
     }
 
-    /** Null if [repo] has no release workflows, or if there's no such repository. */
+    /** Null if [repo] has no release workflows, or if the organization has no such repository. */
     suspend fun getRepository(repo: String): Repository? {
-        val query = GetProjectQuery(repo.substringBefore('/'), repo.substringAfter('/'))
+        val (owner, name) = repo.split('/', limit = 2).takeIf { it.size == 2 } ?: return null
+        if (owner != ORGANIZATION) return null
+        val query = GetProjectQuery(owner, name)
         val response = apolloClient.query(query).execute()
         response.throwErrors(except = "NOT_FOUND")
         return response.data?.repository?.projectFields?.toRepository()

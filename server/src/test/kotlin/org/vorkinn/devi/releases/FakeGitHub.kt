@@ -7,6 +7,8 @@ import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.MockServerHandler
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -56,9 +58,13 @@ class FakeGitHub {
         if (waits) waiting += "$run" else waiting -= "$run"
     }
 
-    suspend fun client(): ReleaseClient {
+    /** @param timeout how long to wait for an answer to what isn't GraphQL */
+    suspend fun client(timeout: Duration = 10.seconds): ReleaseClient {
         val url = server.url().removeSuffix("/")
-        return ReleaseClient(gitHubApolloClient("test-token", "$url/graphql"), GitHubRestClient({ "test-token" }, url))
+        return ReleaseClient(
+            gitHubApolloClient("test-token", "$url/graphql"),
+            GitHubRestClient({ "test-token" }, url, timeout),
+        )
     }
 
     private fun answer(request: MockRequestBase): MockResponse {
