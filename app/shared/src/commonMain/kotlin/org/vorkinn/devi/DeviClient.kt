@@ -10,7 +10,7 @@ import org.vorkinn.devi.github.GitHubService
 
 class DeviClient(
     accessToken: String? = null,
-    url: String = "wss://nikolai-server.tail7c722e.ts.net/rpc",
+    url: String = "wss://devi.vorkinn.org/rpc",
 ) {
 
     val httpClient = HttpClient {
