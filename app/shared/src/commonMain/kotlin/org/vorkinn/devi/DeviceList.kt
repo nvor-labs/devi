@@ -143,15 +143,3 @@ private fun NoDevices(environment: DeviceEnvironment, modifier: Modifier = Modif
     // An environment which the server doesn't follow, or can't reach, looks the same as one without tablets.
     EmptyNote("No tablets here yet", "Tablets show up here once they report to $domain.", modifier)
 }
-
-@Composable
-private fun EmptyNote(title: String, explanation: String, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(
-            explanation,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-}

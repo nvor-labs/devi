@@ -1,8 +1,10 @@
 package org.vorkinn.devi
 
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
 import org.vorkinn.devi.releases.NextVersion
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.Promotion
@@ -63,3 +65,11 @@ fun workflowRun(
         finishedAt = if (unfinished) null else START - age + 1.minutes,
     )
 }
+
+/** For what shows buttons which a test doesn't use. */
+fun noStarts() =
+    Starts(
+        CoroutineScope(EmptyCoroutineContext),
+        release = { _, _, _ -> error("No release expected") },
+        promote = { _, _ -> error("No promotion expected") },
+    )
