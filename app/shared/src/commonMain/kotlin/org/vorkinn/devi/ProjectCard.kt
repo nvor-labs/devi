@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,35 +29,55 @@ fun ProjectCard(
     starts: Starts,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(project.name, style = MaterialTheme.typography.titleMedium)
-                Versions(project, now)
-            }
-            Column {
-                project.runs.forEach { run -> key(run.id) { RunRow(run, jobs[run.id].orEmpty(), now) } }
-            }
-            if (project.release != null || project.promotion != null) {
-                StartButtons(project, now, starts, Modifier.padding(horizontal = 16.dp))
+    Column(modifier.fillMaxWidth()) {
+        Header(project, now)
+        project.runs.forEach { run ->
+            key(run.id) {
+                RowDivider()
+                RunRow(run, jobs[run.id].orEmpty(), now)
             }
         }
+        if (project.release != null || project.promotion != null) {
+            RowDivider()
+            StartFooter(project, now, starts)
+        }
+        RowDivider()
+    }
+}
+
+@Composable
+private fun Header(project: Project, now: Instant, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(project.name, style = MaterialTheme.typography.titleMedium)
+        Versions(project, now)
     }
 }
 
 @Composable
 private fun Versions(project: Project, now: Instant) {
     if (project.latest == null && project.production == null) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         project.latest?.let { Badge("Latest ${it.tag} · ${it.publishedAt.age(now)}") }
-        project.production?.let { Badge("Production $it") }
+        project.production?.let { Badge("Production $it", accent = true) }
     }
 }
 
+/** The buttons side by side, with what there is to say about either below them, where it has the whole width. */
 @Composable
-private fun StartButtons(project: Project, now: Instant, starts: Starts, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        project.release?.let { ReleaseButton(project, it, starts, Modifier.weight(1f)) }
-        project.promotion?.let { PromoteButton(project, it, now, starts, Modifier.weight(1f)) }
+private fun StartFooter(project: Project, now: Instant, starts: Starts, modifier: Modifier = Modifier) {
+    val release = project.release
+    val promotion = project.promotion
+    Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            release?.let {
+                ReleaseButton(project, it, starts, Modifier.weight(1f), showNotes = false, tonal = promotion != null)
+            }
+            promotion?.let { PromoteButton(project, it, now, starts, Modifier.weight(1f), showNotes = false) }
+        }
+        release?.let { StartNotesText(releaseNotes(project, it, starts)) }
+        promotion?.let { StartNotesText(promotionNotes(project, it, starts)) }
     }
 }

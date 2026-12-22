@@ -73,9 +73,20 @@ private fun MergeControls(
     val disabledReason = (action as? MergeAction.Disabled)?.reason
     val done = result == MergeResult.Merged || result == MergeResult.AutoMergeEnabled
     Column(modifier) {
-        Button(onClick, Modifier.fillMaxWidth(), enabled = !sending && !done && disabledReason == null) { Text(label) }
+        Button(
+            onClick,
+            Modifier.fillMaxWidth(),
+            enabled = !sending && !done && disabledReason == null,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(label)
+        }
         if (disabledReason != null && disabledReason != label) {
-            Text(disabledReason, style = MaterialTheme.typography.bodySmall)
+            Text(
+                disabledReason,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         val refusal = (result as? MergeResult.Refused)?.reason
         if (refusal != null && refusal != disabledReason) {
@@ -94,6 +105,7 @@ private fun ConfirmMergeDialog(pr: PullRequest, onConfirm: () -> Unit, onDismiss
         }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         confirmButton = { TextButton(onConfirm) { Text(pr.mergeAction.label) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         title = { Text("${pr.mergeAction.label}?") },

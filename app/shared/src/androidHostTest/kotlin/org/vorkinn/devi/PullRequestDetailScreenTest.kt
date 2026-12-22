@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -17,18 +18,22 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheck
 import org.vorkinn.devi.github.PullRequestCheckStatus
@@ -73,6 +78,24 @@ class PullRequestDetailScreenTest {
         compose.onNodeWithText("by nvorkinn").assertIsDisplayed()
         compose.onNodeWithText("feature/7 → main").assertIsDisplayed()
         compose.onNodeWithText("+12 −3, 4 files").assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Measures text as a phone does.
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `shows all of a long repository's name and the number on a small screen`() {
+        val long = webhooks.copy(repo = "nvor-labs/countdown-server", number = 1418)
+        show(long, detailOf(long))
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("nvor-labs/countdown-server #1418", useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+        ) {
+            it(layouts)
+        }
+
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().isLineEllipsized(0), "The title is cut off")
     }
 
     @Test
@@ -130,6 +153,14 @@ class PullRequestDetailScreenTest {
     }
 
     @Test
+    fun `titles the checks and the description`() {
+        show()
+
+        compose.onNode(hasText("Checks") and isHeading()).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Description") and isHeading()).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `shows each check with how it stands`() {
         show(
             detail =
@@ -146,6 +177,16 @@ class PullRequestDetailScreenTest {
         for ((name, status) in rows) {
             compose.onNode(hasText(name) and hasContentDescription(status)).performScrollTo().assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `a check spans the screen from edge to edge`() {
+        show(detail = detailOf(webhooks, PullRequestCheck("server", PullRequestCheckStatus.SUCCESS, null)))
+
+        val row = compose.onNodeWithText("server").performScrollTo().getBoundsInRoot()
+
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
     }
 
     @Test
@@ -286,6 +327,19 @@ class PullRequestDetailScreenTest {
     }
 
     @Test
+    fun `shows that it is loading in the middle of the screen's width, and no sections yet`() {
+        show(detail = null)
+
+        val spinner = compose.onNodeWithContentDescription("Loading").getBoundsInRoot()
+        val screen = compose.onRoot().getBoundsInRoot()
+
+        assertEquals((screen.left + screen.right).value / 2, (spinner.left + spinner.right).value / 2, 1f)
+        compose.onNodeWithText("Add webhooks").assertIsDisplayed()
+        compose.onNodeWithText("Checks").assertDoesNotExist()
+        compose.onNodeWithText("Description").assertDoesNotExist()
+    }
+
+    @Test
     fun `offers to try again when it couldn't be loaded`() {
         var retries = 0
         compose.setContent {
@@ -318,6 +372,18 @@ class PullRequestDetailScreenTest {
         }
 
         compose.onNodeWithText("Merge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `has no place for actions until the pull request is known`() {
+        compose.setContent {
+            PullRequestDetailScreen(null, null, failed = false, onBack = {}) {
+                androidx.compose.material3.Text("Merge")
+            }
+        }
+
+        compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
+        compose.onNodeWithText("Merge").assertDoesNotExist()
     }
 
     @Test

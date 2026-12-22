@@ -64,7 +64,7 @@ class AlertsTest {
             },
         ) { url ->
             val client = DeviClient({ TOKEN }, url)
-            compose.setContent { App(client, destination, onDestinationShow = { destination = null }) }
+            compose.setContent { App(client, destination = destination, onDestinationShow = { destination = null }) }
             waitFor("Add webhooks")
             block()
         }

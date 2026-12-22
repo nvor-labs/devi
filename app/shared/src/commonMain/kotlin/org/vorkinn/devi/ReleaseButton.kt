@@ -13,20 +13,32 @@ import org.vorkinn.devi.releases.VersionBump
 
 private const val SHORT_COMMIT_LENGTH = 7
 
-/** Offers to release [project] as its [action] allows, and asks the user which version it is before doing so. */
+/**
+ * Offers to release [project] as its [action] allows, and asks the user which version it is before doing so.
+ *
+ * @param showNotes false where the [releaseNotes] are shown elsewhere
+ * @param tonal for where the button beside it matters more
+ */
 @Composable
-fun ReleaseButton(project: Project, action: ReleaseAction, starts: Starts, modifier: Modifier = Modifier) {
+fun ReleaseButton(
+    project: Project,
+    action: ReleaseAction,
+    starts: Starts,
+    modifier: Modifier = Modifier,
+    showNotes: Boolean = true,
+    tonal: Boolean = false,
+) {
     // What there was to release when the button was pressed, which the list may have moved on from since.
     var asked by remember(project.repo) { mutableStateOf<ReleaseAction.Available?>(null) }
-    val last = starts.lastRelease(project)
 
     StartButton(
         "Release",
-        last,
-        started = last?.takeIf { it.awaitsRun(project.runs) }?.let { "Started releasing ${it.tag}" },
-        disabledReason = (action as? ReleaseAction.Disabled)?.reason,
+        sending = starts.lastRelease(project)?.sending == true,
+        notes = releaseNotes(project, action, starts),
         onClick = { asked = action as? ReleaseAction.Available },
         modifier,
+        showNotes = showNotes,
+        tonal = tonal,
     )
 
     asked?.let { confirming ->
@@ -40,6 +52,16 @@ fun ReleaseButton(project: Project, action: ReleaseAction, starts: Starts, modif
             onDismiss = { asked = null },
         )
     }
+}
+
+/** What there is to say about releasing [project], which [ReleaseButton] shows unless it's told not to. */
+internal fun releaseNotes(project: Project, action: ReleaseAction, starts: Starts): StartNotes {
+    val last = starts.lastRelease(project)
+    return startNotes(
+        last,
+        started = last?.takeIf { it.awaitsRun(project.runs) }?.let { "Started releasing ${it.tag}" },
+        disabledReason = (action as? ReleaseAction.Disabled)?.reason,
+    )
 }
 
 @Composable

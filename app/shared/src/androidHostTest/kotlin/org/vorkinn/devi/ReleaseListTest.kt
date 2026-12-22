@@ -5,6 +5,9 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
 import org.junit.Rule
@@ -28,6 +31,16 @@ class ReleaseListTest {
 
         compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
         compose.onNodeWithText("No projects here yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows that it is loading halfway across the screen`() {
+        show(null)
+
+        val loading = compose.onNodeWithContentDescription("Loading").getBoundsInRoot()
+        val screen = compose.onRoot().getBoundsInRoot()
+        // Half a pixel off is as close as an indicator of an odd width gets.
+        assertEquals(middle(screen), middle(loading), absoluteTolerance = 1f)
     }
 
     @Test
@@ -56,6 +69,15 @@ class ReleaseListTest {
     }
 
     @Test
+    fun `lets a project reach from one edge of the screen to the other`() {
+        show(listOf(project(runs = listOf(workflowRun()))))
+
+        val row = compose.onNodeWithText("Release v1.43.0").getBoundsInRoot()
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
+    }
+
+    @Test
     fun `keeps the ages up to date`() {
         show(listOf(project(latest = version("v1.43.0", age = 3.minutes))))
         compose.onNodeWithText("Latest v1.43.0 · 3 min ago").assertIsDisplayed()
@@ -66,6 +88,9 @@ class ReleaseListTest {
     }
 
     private fun top(text: String) = compose.onNodeWithText(text).getBoundsInRoot().top
+
+    /** How far across the screen the middle of [bounds] is, in dp. */
+    private fun middle(bounds: DpRect) = (bounds.left + bounds.right).value / 2
 
     private fun show(projects: List<Project>?) {
         val clock = compose.mainClock.testClock()

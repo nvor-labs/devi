@@ -1,12 +1,12 @@
 package org.vorkinn.devi
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -57,12 +58,13 @@ internal fun ScreenshotSection(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(take, Modifier.fillMaxWidth(), enabled = !taking) {
+        DeviOutlinedButton(take, Modifier.fillMaxWidth(), enabled = !taking) {
             Text(if (taking) "Taking screenshot…" else "Take screenshot")
         }
         when (val last = shown) {
             is Shown.Picture -> Picture(last, device.title)
-            is Shown.Problem -> Text(last.reason, color = MaterialTheme.colorScheme.error)
+            is Shown.Problem ->
+                Text(last.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             null -> {}
         }
     }
@@ -73,10 +75,15 @@ private fun Picture(picture: Shown.Picture, title: String, modifier: Modifier = 
     val description = "Screenshot of $title"
     var open by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val shape = MaterialTheme.shapes.small
         Image(
             picture.image,
             description,
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Show full screen") { open = true },
+            // The hairline shows where a picture as dark or as light as the screen ends.
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .clickable(onClickLabel = "Show full screen", onClick = { open = true }),
             contentScale = ContentScale.FillWidth,
         )
         Text(
