@@ -36,6 +36,7 @@ import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
+import org.vorkinn.devi.notifications.AnswerResult
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.SentNotification
 import org.vorkinn.devi.releases.Project
@@ -63,6 +64,7 @@ fun withServer(
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
     notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
+    answer: suspend (id: String, choice: String) -> AnswerResult = { _, _ -> AnswerResult.TAKEN },
     projects: Flow<List<Project>> = flowOf(emptyList()),
     release: suspend (repo: String, tag: String, commit: String) -> StartResult = { _, _, _ -> StartResult.Started },
     promote: suspend (repo: String, tag: String) -> StartResult = { _, _ -> StartResult.Started },
@@ -128,6 +130,8 @@ fun withServer(
                                 override suspend fun register(installationId: String) = register.invoke(installationId)
 
                                 override fun notifications() = notifications
+
+                                override suspend fun answer(id: String, choice: String) = answer.invoke(id, choice)
                             }
                         }
                     }

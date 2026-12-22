@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.vorkinn.devi.devices.DeviceEnvironment
+import org.vorkinn.devi.notifications.AnswerResult
 import org.vorkinn.devi.notifications.Subject
 
 @OptIn(ExperimentalTestApi::class)
@@ -46,6 +47,7 @@ class AlertsTest {
             )
         )
     private val subscribers = MutableStateFlow(0)
+    private val answered = MutableStateFlow(emptyList<Pair<String, String>>())
     private var destination by mutableStateOf<Destination?>(null)
 
     /** Runs [block] with [App] showing its first tab, from a local server. */
@@ -56,6 +58,10 @@ class AlertsTest {
             detail = { detailOf(webhooks, body = "The description of $it") },
             containers = MutableStateFlow(listOf(container("sonarr", environment = DeviceEnvironment.DEV))),
             notifications = counted,
+            answer = { id, choice ->
+                answered.update { it + (id to choice) }
+                AnswerResult.TAKEN
+            },
         ) { url ->
             val client = DeviClient({ TOKEN }, url)
             compose.setContent { App(client, destination, onDestinationShow = { destination = null }) }
@@ -142,6 +148,25 @@ class AlertsTest {
         waitFor("sonarr")
         compose.onNodeWithText("Containers").assertIsSelected()
         compose.onNodeWithText("Dev").assertIsSelected()
+    }
+
+    @Test
+    fun `a choice tapped on the phone's notification is sent, and the alerts show`() = withApp {
+        destination = Destination.Answer("Deploy?", "Approve")
+
+        waitFor("Backup failed")
+        compose.waitUntil(10_000) { answered.value == listOf("Deploy?" to "Approve") }
+        assertNull(destination)
+    }
+
+    @Test
+    fun `a choice tapped on a card is sent`() = withApp {
+        alerts.update { listOf(alert("Deploy?", Subject.Sender("ci", null), choices = listOf("Approve", "Deny"))) + it }
+        openAlerts()
+
+        compose.onNodeWithText("Deny").performClick()
+
+        compose.waitUntil(10_000) { answered.value == listOf("Deploy?" to "Deny") }
     }
 
     @Test

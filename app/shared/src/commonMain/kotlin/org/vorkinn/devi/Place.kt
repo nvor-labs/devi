@@ -52,7 +52,8 @@ internal class Place(
                 environment = destination.environment
                 tab = AppTab.CONTAINERS
             }
-            Destination.Alerts -> alertsOpen = true
+            Destination.Alerts,
+            is Destination.Answer -> alertsOpen = true
         }
     }
 }
@@ -90,12 +91,16 @@ internal fun GoBack(place: Place, prs: List<PullRequest>?, devices: List<Device>
     )
 }
 
-/** Goes to [destination] if there is one, in place of whatever shows, and then calls [onShow]. */
+/**
+ * Goes to [destination] if there is one, in place of whatever shows, and then calls [onShow]. An answer tapped on the
+ * phone's notification is given on the way.
+ */
 @Composable
-internal fun GoTo(place: Place, destination: Destination?, onShow: () -> Unit) {
+internal fun GoTo(place: Place, destination: Destination?, answers: Answers, onShow: () -> Unit) {
     val currentOnShow by rememberUpdatedState(onShow)
     LaunchedEffect(place, destination) {
         if (destination != null) {
+            if (destination is Destination.Answer) answers.give(destination.id, destination.choice)
             place.show(destination)
             currentOnShow()
         }
