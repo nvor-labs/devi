@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
     id("devi.kotlin.common")
     id("devi.android.common")
+    alias(libs.plugins.googleServices)
 }
 
 dependencies {
@@ -11,6 +12,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     implementation(libs.appauth)
+
+    implementation(libs.firebase.messaging)
 
     implementation(libs.compose.uiToolingPreview)
     implementation(libs.compose.material3)

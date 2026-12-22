@@ -1,19 +1,26 @@
 package org.vorkinn.devi
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlin.coroutines.resume
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationRequest
@@ -54,8 +61,25 @@ class MainActivity : ComponentActivity() {
             } else {
                 val client = remember(state) { DeviClient({ state.freshAccessToken(authService) }) }
                 App(client)
+                Notifications(client)
             }
         }
+    }
+}
+
+/** Asks to show notifications, and has the server send them here. */
+@Composable
+private fun Notifications(client: DeviClient) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(client) {
+        // Answers through DeviMessagingService.onRegistered, every time.
+        FirebaseMessaging.getInstance().register()
+        DeviMessagingService.installationId.filterNotNull().collectLatest { client.register(it) }
     }
 }
 

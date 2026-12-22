@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "9575631512",
+    "project_id": "devi-2d1fa",
+    "storage_bucket": "devi-2d1fa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:9575631512:android:7ecdb7e6b1ff98fb7b1eed",
+        "android_client_info": {
+          "package_name": "org.vorkinn.devi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGHxD1ELheIkvo_Jp9QtlxFiqPKvKlKfQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

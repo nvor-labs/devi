@@ -21,6 +21,7 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
+import org.vorkinn.devi.notifications.NotificationService
 
 const val TOKEN = "test-token"
 
@@ -32,6 +33,7 @@ fun withServer(
     pullRequests: Flow<List<PullRequest>>,
     port: Int = 0,
     token: String = TOKEN,
+    register: suspend (installationId: String) -> Unit = {},
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -49,6 +51,11 @@ fun withServer(
                         registerService<GitHubService> {
                             object : GitHubService {
                                 override fun pullRequests() = pullRequests
+                            }
+                        }
+                        registerService<NotificationService> {
+                            object : NotificationService {
+                                override suspend fun register(installationId: String) = register.invoke(installationId)
                             }
                         }
                     }
