@@ -30,6 +30,7 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
     val containers by rememberFollowed(client, follow = place.tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = place.tab == AppTab.HOSTS) { hosts() }
     val projects by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { projects() }
+    val jobs by rememberFollowed(client, follow = place.tab == AppTab.RELEASES) { jobs() }
     val alerts by rememberFollowed(client, follow = place.alertsOpen) { notifications.latest() }
     // Keeps each list's scroll position while something else shows.
     val screens = rememberSaveableStateHolder()
@@ -75,7 +76,7 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
                             )
                         AppTab.CONTAINERS -> ContainerList(containers, environment, onEnvironmentChange, restarts)
                         AppTab.HOSTS -> HostList(hosts)
-                        AppTab.RELEASES -> ReleaseList(projects, starts)
+                        AppTab.RELEASES -> ReleaseList(projects, jobs.orEmpty(), starts)
                     }
                 }
             }
@@ -83,17 +84,17 @@ fun App(client: DeviClient, destination: Destination? = null, onDestinationShow:
 }
 
 /**
- * What the server last sent of [list], null until the first one arrives. Without [follow] it stays as it was last
+ * What the server last sent of [flow], null until the first one arrives. Without [follow] it stays as it was last
  * known, so that there is something to come back to and no connection meanwhile.
  */
 @Composable
 private fun <T> rememberFollowed(
     client: DeviClient,
     follow: Boolean,
-    list: DeviClient.() -> Flow<List<T>>,
-): State<List<T>?> {
+    flow: DeviClient.() -> Flow<T>,
+): State<T?> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState<List<T>?>(null, client, follow, lifecycle) {
-        if (follow) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.list().collect { value = it } }
+    return produceState<T?>(null, client, follow, lifecycle) {
+        if (follow) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.flow().collect { value = it } }
     }
 }

@@ -113,7 +113,7 @@ class ProjectCardTest {
     }
 
     @Test
-    fun `tapping a run opens it on GitHub`() {
+    fun `tapping a run whose jobs aren't known opens it on GitHub`() {
         show(RunState.WAITING_FOR_APPROVAL)
 
         run().assertHeightIsAtLeast(48.dp).performClick()
@@ -147,7 +147,9 @@ class ProjectCardTest {
                 }
             }
         compose.setContent {
-            CompositionLocalProvider(LocalUriHandler provides browser) { ProjectCard(project, START, noStarts()) }
+            CompositionLocalProvider(LocalUriHandler provides browser) {
+                ProjectCard(project, emptyMap(), START, noStarts())
+            }
         }
     }
 

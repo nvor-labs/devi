@@ -69,6 +69,6 @@ class ReleaseListTest {
 
     private fun show(projects: List<Project>?) {
         val clock = compose.mainClock.testClock()
-        compose.setContent { ReleaseList(projects, noStarts(), clock = clock) }
+        compose.setContent { ReleaseList(projects, emptyMap(), noStarts(), clock = clock) }
     }
 }

@@ -9,6 +9,13 @@ interface ReleaseService {
     fun projects(): Flow<List<Project>>
 
     /**
+     * The jobs of the [Project.runs], by the [WorkflowRun.id], as they are now and then on each change. A run whose
+     * jobs couldn't be read is left out. They aren't a part of the run, as apps from before there were any couldn't
+     * read that.
+     */
+    fun jobs(): Flow<Map<Long, List<Job>>>
+
+    /**
      * Publishes a release of [commit] on GitHub, whose tag starts the project's release workflow.
      *
      * @param repo the [Project.repo]

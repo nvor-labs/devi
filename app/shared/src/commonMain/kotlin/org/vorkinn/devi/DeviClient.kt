@@ -14,6 +14,7 @@ import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
+import org.vorkinn.devi.releases.Job
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
@@ -53,6 +54,9 @@ class DeviClient(
 
     /** The projects with release workflows, for as long as this is collected. */
     fun projects(): Flow<List<Project>> = server.following { withService<ReleaseService>().projects() }
+
+    /** The jobs of the projects' runs by the runs' IDs, for as long as this is collected. */
+    fun jobs(): Flow<Map<Long, List<Job>>> = server.following { withService<ReleaseService>().jobs() }
 
     /** [GitHubService.pullRequestDetail] over a connection of its own, giving up after 30 seconds. */
     suspend fun pullRequestDetail(id: String): PullRequestDetail =

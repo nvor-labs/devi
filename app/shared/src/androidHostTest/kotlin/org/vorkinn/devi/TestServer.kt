@@ -39,6 +39,7 @@ import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.SentNotification
+import org.vorkinn.devi.releases.Job
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
@@ -66,6 +67,7 @@ fun withServer(
     hosts: Flow<List<Host>> = flowOf(emptyList()),
     notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
     projects: Flow<List<Project>> = flowOf(emptyList()),
+    jobs: Flow<Map<Long, List<Job>>> = flowOf(emptyMap()),
     release: suspend (repo: String, tag: String, commit: String) -> StartResult = { _, _, _ -> StartResult.Started },
     promote: suspend (repo: String, tag: String) -> StartResult = { _, _ -> StartResult.Started },
     block: (url: String) -> Unit,
@@ -120,6 +122,8 @@ fun withServer(
                         registerService<ReleaseService> {
                             object : ReleaseService {
                                 override fun projects() = projects
+
+                                override fun jobs() = jobs
 
                                 override suspend fun release(repo: String, tag: String, commit: String) =
                                     release.invoke(repo, tag, commit)

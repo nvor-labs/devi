@@ -24,6 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.vorkinn.devi.releases.Job
+import org.vorkinn.devi.releases.RunState
 import org.vorkinn.devi.releases.StartResult
 
 @OptIn(ExperimentalTestApi::class)
@@ -35,6 +37,7 @@ class ReleasesTabTest {
 
     private val countdown = project("countdown-server", release = AVAILABLE, promotion = promotion(version("v1.43.0")))
     private val projects = MutableStateFlow(listOf(countdown))
+    private val jobs = MutableStateFlow(emptyMap<Long, List<Job>>())
     private val subscribers = MutableStateFlow(0)
 
     /** Runs [block] with [App] showing the Releases tab, from a local server. */
@@ -49,6 +52,7 @@ class ReleasesTabTest {
         withServer(
             MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))),
             projects = served,
+            jobs = jobs,
             release = release,
             promote = promote,
         ) { url ->
@@ -71,6 +75,18 @@ class ReleasesTabTest {
         projects.update { it + project("the-max-mix") }
 
         waitFor("the-max-mix")
+    }
+
+    @Test
+    fun `follows the jobs of the runs`() = withReleasesTab {
+        val run = workflowRun("Promote", state = RunState.RUNNING, id = 7)
+        projects.update { listOf(project("the-max-mix", runs = listOf(run))) }
+        jobs.update { mapOf(7L to listOf(job("check", RunState.RUNNING))) }
+        waitFor("check")
+
+        jobs.update { mapOf(7L to listOf(job("check"), job("deploy", needs = listOf(0)))) }
+
+        waitFor("deploy")
     }
 
     @Test

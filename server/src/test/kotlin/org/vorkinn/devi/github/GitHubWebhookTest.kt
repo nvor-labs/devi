@@ -62,6 +62,20 @@ class GitHubWebhookTest {
     }
 
     @Test
+    fun `a run's job changes its project and no pull requests`() {
+        fun job(workflow: String) =
+            """{ "action": "waiting", "workflow_job": { "run_id": 1, "workflow_name": "$workflow" }, $devi }"""
+
+        assertProjectChange(job("Promote"), ProjectChange("nvor-labs/devi", workflow = "Promote"))
+        // As GitHub calls one without a name.
+        assertProjectChange(
+            job(".github/workflows/deploy.yml"),
+            ProjectChange("nvor-labs/devi", workflow = "deploy.yml"),
+        )
+        assertChanges(job("Promote"))
+    }
+
+    @Test
     fun `a release changes its project and no pull requests`() {
         val release = """{ "action": "published", "release": { "tag_name": "v1.2.0" }, $devi }"""
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
+import org.vorkinn.devi.releases.Job
 import org.vorkinn.devi.releases.Project
 
 /**
@@ -24,10 +25,12 @@ import org.vorkinn.devi.releases.Project
  * that a card stays where it is while they go on.
  *
  * @param projects null until the first list arrives
+ * @param jobs of the projects' runs, by their IDs, as far as they're known
  */
 @Composable
 fun ReleaseList(
     projects: List<Project>?,
+    jobs: Map<Long, List<Job>>,
     starts: Starts,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.System,
@@ -43,16 +46,22 @@ fun ReleaseList(
             shown == null ->
                 CircularProgressIndicator(Modifier.padding(16.dp).semantics { contentDescription = "Loading" })
             shown.isEmpty() -> NoProjects(Modifier.padding(16.dp))
-            else -> Cards(shown, starts, clock)
+            else -> Cards(shown, jobs, starts, clock)
         }
     }
 }
 
 @Composable
-private fun Cards(projects: List<Project>, starts: Starts, clock: Clock, modifier: Modifier = Modifier) {
+private fun Cards(
+    projects: List<Project>,
+    jobs: Map<Long, List<Job>>,
+    starts: Starts,
+    clock: Clock,
+    modifier: Modifier = Modifier,
+) {
     val now by rememberNow(clock)
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(projects, key = { it.repo }) { ProjectCard(it, now, starts) }
+        items(projects, key = { it.repo }) { ProjectCard(it, jobs, now, starts) }
     }
 }
 
