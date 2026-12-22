@@ -1,5 +1,6 @@
 package org.vorkinn.devi.releases
 
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
@@ -22,6 +23,8 @@ class ReleaseStoreTest {
     init {
         gitHub.repositories[SERVER_REPO] = repositoryJson(tags = mapOf("v1.0.0" to "older"))
     }
+
+    @AfterTest fun closeServer() = gitHub.close()
 
     @Test
     fun `every project is read at the start, in the order of their names`() {

@@ -9,6 +9,7 @@ import com.apollographql.mockserver.awaitRequest
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.Base64
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,6 +31,8 @@ class GitHubAppAuthTest {
     private val mockServer = MockServer()
     private val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
     private var now = Instant.parse("2026-01-02T03:00:00Z")
+
+    @AfterTest fun closeServer() = mockServer.close()
 
     @Test
     fun `requests carry a token of the app's installation on the organization`() = runTest {

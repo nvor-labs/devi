@@ -6,6 +6,7 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -21,6 +22,8 @@ import org.vorkinn.devi.github.PullRequestCheckStatus.SUCCESS
 class PullRequestDetailQueryTest {
 
     private val mockServer = MockServer()
+
+    @AfterTest fun closeServer() = mockServer.close()
 
     @Test
     fun `the pull request is asked for by its node id`() = runTest {

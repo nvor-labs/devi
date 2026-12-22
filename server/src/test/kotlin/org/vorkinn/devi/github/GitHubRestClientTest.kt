@@ -5,6 +5,7 @@ import com.apollographql.apollo.exception.ApolloNetworkException
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
 import com.apollographql.mockserver.awaitRequest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,6 +24,8 @@ class GitHubRestClientTest {
     @Serializable private class Answer(val id: Long)
 
     private val mockServer = MockServer()
+
+    @AfterTest fun closeServer() = mockServer.close()
 
     @Test
     fun `a request carries the token and gives the answer`() = runBlocking {

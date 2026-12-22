@@ -2,6 +2,7 @@ package org.vorkinn.devi.releases
 
 import com.apollographql.apollo.exception.ApolloException
 import com.apollographql.apollo.exception.ApolloHttpException
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -11,6 +12,8 @@ import kotlinx.coroutines.runBlocking
 class ReleaseClientTest {
 
     private val gitHub = FakeGitHub()
+
+    @AfterTest fun closeServer() = gitHub.close()
 
     @Test
     fun `the organization's repositories are read with all that makes them projects`() = runBlocking {

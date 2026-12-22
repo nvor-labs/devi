@@ -23,7 +23,7 @@ import org.vorkinn.devi.github.gitHubApolloClient
 const val SERVER_REPO = "nvor-labs/countdown-server"
 
 /** GitHub with the repositories and runs it's given, in whatever order it's asked for them. */
-class FakeGitHub {
+class FakeGitHub : AutoCloseable {
     /** By their owner and name. */
     val repositories = ConcurrentHashMap<String, JsonObject>()
 
@@ -45,6 +45,8 @@ class FakeGitHub {
                 }
             )
             .build()
+
+    override fun close() = server.close()
 
     val writes
         get() = requests.filter { it.startsWith("POST") && "/graphql" !in it }

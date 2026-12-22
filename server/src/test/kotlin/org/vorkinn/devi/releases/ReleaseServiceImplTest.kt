@@ -1,6 +1,7 @@
 package org.vorkinn.devi.releases
 
 import com.apollographql.mockserver.MockResponse
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -21,6 +22,8 @@ class ReleaseServiceImplTest {
         gitHub.repositories[SERVER_REPO] = repositoryJson(tags = mapOf("v1.1.0" to "newer", "v1.0.0" to "older"))
         gitHub.runs(SERVER_REPO, "release.yml", runJson(1, "Release v1.1.0", branch = "v1.1.0"))
     }
+
+    @AfterTest fun closeServer() = gitHub.close()
 
     @Test
     fun `a release is made, and the project read again`() {
