@@ -5,10 +5,14 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import org.junit.rules.ExternalResource
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerHealth
+import org.vorkinn.devi.containers.ContainerStatus
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceScreen
@@ -60,6 +64,19 @@ fun tablet(
     status: DeviceStatus? = STATUS,
     vitals: DeviceVitals? = VITALS,
 ) = Device(id, environment, name, "1.42.0", START - age, status, vitals)
+
+/** A healthy container which started two hours before [START], and was reported [age] before it. */
+fun container(
+    name: String = "caddy",
+    host: String = "countdown-prod",
+    environment: DeviceEnvironment = DeviceEnvironment.PRODUCTION,
+    project: String? = "home-stack",
+    status: ContainerStatus = ContainerStatus.RUNNING,
+    exitCode: Int = 0,
+    health: ContainerHealth? = ContainerHealth.HEALTHY,
+    finishedAt: Instant? = null,
+    age: Duration = 1.minutes,
+) = Container(host, name, environment, project, status, exitCode, health, START - 2.hours, finishedAt, START - age)
 
 /** Shows times as they are in Britain in winter, wherever the tests run. */
 class BritishTime : ExternalResource() {

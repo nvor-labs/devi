@@ -18,6 +18,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerService
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.github.GitHubService
@@ -34,8 +36,8 @@ import org.vorkinn.devi.notifications.NotificationService
 const val TOKEN = "test-token"
 
 /**
- * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests] and [devices] to
- * requests carrying [token].
+ * Runs [block] against a local server on [port] (0 picks a free one) which serves [pullRequests], [devices] and
+ * [containers] to requests carrying [token].
  */
 fun withServer(
     pullRequests: Flow<List<PullRequest>>,
@@ -45,6 +47,7 @@ fun withServer(
     detail: suspend (id: String) -> PullRequestDetail = { error("No detail of $it") },
     merge: suspend (id: String, headRefOid: String) -> MergeResult = { _, _ -> MergeResult.Merged },
     devices: Flow<List<Device>> = flowOf(emptyList()),
+    containers: Flow<List<Container>> = flowOf(emptyList()),
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -72,6 +75,11 @@ fun withServer(
                         registerService<DeviceService> {
                             object : DeviceService {
                                 override fun devices() = devices
+                            }
+                        }
+                        registerService<ContainerService> {
+                            object : ContainerService {
+                                override fun containers() = containers
                             }
                         }
                         registerService<NotificationService> {

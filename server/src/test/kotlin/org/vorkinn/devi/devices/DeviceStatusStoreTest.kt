@@ -20,11 +20,19 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.vorkinn.devi.containers.CADDY
+import org.vorkinn.devi.containers.Container
+import org.vorkinn.devi.containers.ContainerHealth
+import org.vorkinn.devi.containers.FAILED_CONTAINER_JSON
+import org.vorkinn.devi.containers.SONARR
+import org.vorkinn.devi.containers.container
+import org.vorkinn.devi.containers.containerJson
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceStatusStoreTest {
 
     private val devices = MutableStateFlow<List<Device>>(emptyList())
+    private val containers = MutableStateFlow<List<Container>>(emptyList())
 
     @BeforeTest fun reset() = TestMosquitto.reset()
 
@@ -177,6 +185,72 @@ class DeviceStatusStoreTest {
     }
 
     @Test
+    fun `follows the containers beside the tablets`() {
+        TestMosquitto.write(KITCHEN, deviceJson())
+        TestMosquitto.writeContainer(CADDY, containerJson())
+        val production = container(environment = DeviceEnvironment.PRODUCTION)
+        containers.value = listOf(production, container("removed-meanwhile"))
+
+        withStore {
+            awaitIds(KITCHEN)
+            awaitContainers { it == listOf(production, container()) }
+
+            TestMosquitto.writeContainer(CADDY, containerJson(health = "unhealthy"))
+            awaitContainers { it == listOf(production, container().copy(health = ContainerHealth.UNHEALTHY)) }
+
+            TestMosquitto.writeContainer(SONARR, FAILED_CONTAINER_JSON)
+            awaitContainers { list -> list.map { it.name } == listOf(CADDY, CADDY, SONARR) }
+            assertEquals(listOf(device()), devices.value)
+        }
+    }
+
+    @Test
+    fun `drops a container once its message lapses, which the broker doesn't tell of`() {
+        TestMosquitto.writeContainer(CADDY, containerJson())
+        TestMosquitto.writeContainer(SONARR, FAILED_CONTAINER_JSON, expiry = 3.seconds)
+
+        withStore {
+            awaitContainers { it.size == 2 }
+
+            awaitContainers { it == listOf(container()) }
+        }
+    }
+
+    @Test
+    fun `keeps a container whose next message comes before the last one lapses`() {
+        TestMosquitto.writeContainer(CADDY, containerJson(), expiry = 2.seconds)
+        TestMosquitto.writeContainer(SONARR, FAILED_CONTAINER_JSON, expiry = 3.seconds)
+
+        withStore {
+            awaitContainers { it.size == 2 }
+
+            TestMosquitto.writeContainer(CADDY, containerJson())
+
+            awaitContainers { list -> list.none { it.name == SONARR } }
+            assertEquals(listOf(container()), containers.value)
+        }
+    }
+
+    @Test
+    fun `keeps what lapses while there is no connection`() {
+        TestMosquitto.writeContainer(CADDY, containerJson(), expiry = 2.seconds)
+
+        TcpProxy(TestMosquitto.port).use { proxy ->
+            withStore(TestMosquitto.broker(proxy.port)) {
+                awaitContainers { it.size == 1 }
+
+                proxy.refusing = true
+                proxy.cut()
+                delay(2500.milliseconds)
+                assertEquals(listOf(container()), containers.value)
+
+                proxy.refusing = false
+                awaitContainers { it.isEmpty() }
+            }
+        }
+    }
+
+    @Test
     fun `waits longer each time the broker doesn't take the password`() = runTest {
         val attempts = Channel<Long>(Channel.UNLIMITED)
         TcpProxy(TestMosquitto.port, onAccept = { attempts.trySend(currentTime) }).use { proxy ->
@@ -226,7 +300,7 @@ class DeviceStatusStoreTest {
 
     /** @param attempts the test's time at each attempt to connect to [broker] */
     private suspend fun TestScope.assertGrowingWaits(attempts: Channel<Long>, broker: DeviceBroker) {
-        val store = DeviceStatusStore(DeviceEnvironment.DEV, broker, devices, maxRetryDelay = 5.seconds)
+        val store = DeviceStatusStore(DeviceEnvironment.DEV, broker, devices, containers, maxRetryDelay = 5.seconds)
         val running = launch { store.run() }
 
         val times = List(6) { attempts.receive().milliseconds }
@@ -243,13 +317,18 @@ class DeviceStatusStoreTest {
         withTimeout(10.seconds) { devices.first(condition) }
     }
 
-    /** Runs [block] while a store fills [devices] with dev's tablets. */
+    private suspend fun awaitContainers(condition: (List<Container>) -> Boolean) {
+        withTimeout(10.seconds) { containers.first(condition) }
+    }
+
+    /** Runs [block] while a store fills [devices] with dev's tablets, and [containers] with its containers. */
     private fun withStore(broker: DeviceBroker = TestMosquitto.broker(), block: suspend () -> Unit) = runBlocking {
         val store =
             DeviceStatusStore(
                 DeviceEnvironment.DEV,
                 broker,
                 devices,
+                containers,
                 settleTime = 1.seconds,
                 firstRetryDelay = 50.milliseconds,
                 maxRetryDelay = 200.milliseconds,

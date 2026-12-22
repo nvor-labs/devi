@@ -1,10 +1,13 @@
 package org.vorkinn.devi.devices
 
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
+
+private const val ID_LEVEL = 2
 
 @OptIn(ExperimentalSerializationApi::class)
 private val reportJson = Json {
@@ -46,6 +49,16 @@ private class Vitals(
     val memoryAvailableMb: Long?,
     val wifiRssiDbm: Int?,
 )
+
+/** The [environment]'s part of [devices], which its countdown-server publishes to its broker. */
+fun retainedDevices(environment: DeviceEnvironment, devices: MutableStateFlow<List<Device>>) =
+    RetainedItems(
+        topics = "v1/devices/+/status",
+        items = devices,
+        topicOf = { if (it.environment == environment) "v1/devices/${it.id}/status" else null },
+        reportedAt = { it.receivedAt },
+        parse = { levels, json -> parseDevice(levels[ID_LEVEL], environment, json) },
+    )
 
 /**
  * The tablet [id], from what countdown-server publishes of it.

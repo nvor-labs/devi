@@ -233,7 +233,13 @@ class DeviceCardTest {
     private fun show(vararg devices: Device) {
         val clock = compose.mainClock.testClock()
         compose.setContent {
-            DeviceList(devices.toList(), DeviceEnvironment.PRODUCTION, onEnvironmentChange = {}, clock = clock)
+            DeviceList(
+                devices.toList(),
+                containers = null,
+                DeviceEnvironment.PRODUCTION,
+                onEnvironmentChange = {},
+                clock = clock,
+            )
         }
     }
 

@@ -26,6 +26,10 @@ import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
+import org.vorkinn.devi.containers.CADDY
+import org.vorkinn.devi.containers.ContainerService
+import org.vorkinn.devi.containers.container
+import org.vorkinn.devi.containers.containerJson
 import org.vorkinn.devi.devices.DeviceBroker
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
@@ -179,39 +183,41 @@ class ApplicationTest {
     }
 
     @Test
-    fun `an environment which can't be reached holds up neither the other's tablets nor pull requests`() =
-        testApplication {
-            TestMosquitto.reset()
-            TestMosquitto.write(KITCHEN, deviceJson())
-            val gitHub = MockServer()
-            gitHub.enqueueSearchResult(pullRequestJson(number = 1))
-            val identityProvider = TestIdentityProvider()
-            application {
-                monitor.subscribe(ApplicationStopped) { identityProvider.close() }
-                module(
-                    GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
-                    oidcIssuer = identityProvider.issuer,
-                    oidcClientId = CLIENT_ID,
-                    deviceBrokers =
-                        mapOf(
-                            DeviceEnvironment.PRODUCTION to DeviceBroker("127.0.0.1", 1, "test-password"),
-                            DeviceEnvironment.DEV to TestMosquitto.broker(),
-                        ),
-                )
-            }
-            val rpcClient = createClient {
-                installKrpc { serialization { json() } }
-            }
-                .rpc("/rpc") { bearerAuth(identityProvider.token()) }
-
-            val devices =
-                withTimeout(10.seconds) {
-                    rpcClient.withService<GitHubService>().pullRequests().first { it.isNotEmpty() }
-                    rpcClient.withService<DeviceService>().devices().first { it.isNotEmpty() }
-                }
-
-            assertEquals(listOf(device()), devices)
+    fun `an environment which can't be reached holds up neither the other one nor pull requests`() = testApplication {
+        TestMosquitto.reset()
+        TestMosquitto.write(KITCHEN, deviceJson())
+        TestMosquitto.writeContainer(CADDY, containerJson())
+        val gitHub = MockServer()
+        gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+        val identityProvider = TestIdentityProvider()
+        application {
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+                deviceBrokers =
+                    mapOf(
+                        DeviceEnvironment.PRODUCTION to DeviceBroker("127.0.0.1", 1, "test-password"),
+                        DeviceEnvironment.DEV to TestMosquitto.broker(),
+                    ),
+            )
         }
+        val rpcClient = createClient {
+            installKrpc { serialization { json() } }
+        }
+            .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+        val (devices, containers) =
+            withTimeout(10.seconds) {
+                rpcClient.withService<GitHubService>().pullRequests().first { it.isNotEmpty() }
+                rpcClient.withService<DeviceService>().devices().first { it.isNotEmpty() } to
+                    rpcClient.withService<ContainerService>().containers().first { it.isNotEmpty() }
+            }
+
+        assertEquals(listOf(device()), devices)
+        assertEquals(listOf(container()), containers)
+    }
 
     @Test
     fun `an installation registered over RPC is kept`() = testApplication {

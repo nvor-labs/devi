@@ -19,15 +19,21 @@ internal val Device.title
 
 internal fun Device.isOnline(now: Instant) = now - receivedAt < OFFLINE_AFTER
 
-/** When a tablet which isn't online last reported. Within a day, the time alone says which day it was. */
-internal fun Device.lastSeen(now: Instant): String {
-    val time = if (now - receivedAt < 1.days) receivedAt.inLocalTime() else receivedAt.inLocalDateAndTime()
+/** When a tablet which isn't online last reported. */
+internal fun Device.lastSeen(now: Instant) = receivedAt.lastSeen(now)
+
+/** How long ago the tablet reported. */
+internal fun Device.reportAge(now: Instant) = receivedAt.age(now)
+
+/** This as when something last reported. Within a day, the time alone says which day it was. */
+internal fun Instant.lastSeen(now: Instant): String {
+    val time = if (now - this < 1.days) inLocalTime() else inLocalDateAndTime()
     return "Last seen $time"
 }
 
-/** How long ago the tablet reported, by a clock which may be somewhat behind countdown-server's. */
-internal fun Device.reportAge(now: Instant): String {
-    val age = now - receivedAt
+/** How long ago this was, by a clock which may be somewhat behind the one it's from. */
+internal fun Instant.age(now: Instant): String {
+    val age = now - this
     return when {
         age < 1.minutes -> "just now"
         age < 1.hours -> "${age.inWholeMinutes} min ago"
