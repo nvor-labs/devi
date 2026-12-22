@@ -53,11 +53,11 @@ fun withServer(
                                 override fun pullRequests() = pullRequests
                             }
                         }
-                    }
-                }
-                registerService<NotificationService> {
-                    object : NotificationService {
-                        override suspend fun register(installationId: String) = register.invoke(installationId)
+                        registerService<NotificationService> {
+                            object : NotificationService {
+                                override suspend fun register(installationId: String) = register.invoke(installationId)
+                            }
+                        }
                     }
                 }
             }
