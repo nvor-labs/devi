@@ -41,39 +41,80 @@ private const val TOO_OLD = 91
 /** What a channel's exit status is as long as the tablet hasn't sent one. */
 private const val NO_EXIT_STATUS = -1
 
-/** What a Pi says when it's asked for a picture of a tablet's screen. */
-sealed interface TabletAnswer {
-    class Picture(val png: ByteArray) : TabletAnswer
+/** What a Pi says when it's asked for something of a tablet. */
+sealed interface TabletAnswer<out T> {
+    /** It's the right one. */
+    sealed interface FromTheTablet<out T> : TabletAnswer<T>
 
-    /** It's the right one, but there is no picture. The [reason] is meant to be shown. */
-    data class Failed(val reason: String) : TabletAnswer
+    class Given<T>(val value: T) : FromTheTablet<T>
+
+    /** It couldn't do it. The [reason] is meant to be shown. */
+    data class Failed(val reason: String) : FromTheTablet<Nothing>
 
     /** It's another tablet's Pi. */
-    data object OtherTablet : TabletAnswer
+    data object OtherTablet : TabletAnswer<Nothing>
 
     /** It couldn't be reached, didn't let Devi in or took too long. */
-    data object Silent : TabletAnswer
+    data object Silent : TabletAnswer<Nothing>
 }
 
 /**
- * Takes pictures of the tablets' screens over Tailscale SSH, which lets Devi in for the machine it runs on, so there is
- * no key. The tablet has grim write the picture to the connection, and neither side keeps it.
+ * Takes pictures of the tablets' screens and has them check for updates over Tailscale SSH, which lets Devi in for the
+ * machine it runs on, so there is no key. The tablet has grim write the picture to the connection, and neither side
+ * keeps it.
  *
  * Which host answers isn't checked, as each tablet makes its own host key: Tailscale sees to that, and Devi has no
  * secret to give away.
  *
  * @param timeout how long signing in and taking the picture may take together
  * @param maxBytes the largest picture to take
+ * @param updateTimeout how long signing in and checking for an update may take together
  */
 class TabletSsh(
     private val port: Int = SSH_PORT,
     private val timeout: Duration = 20.seconds,
     private val maxBytes: Int = MAX_BYTES,
+    private val updateTimeout: Duration = 75.seconds,
 ) {
     private val log = LoggerFactory.getLogger(TabletSsh::class.java)
 
     /** Asks the Pi at [address] for a picture, if it's the one of the tablet [id]. */
-    suspend fun screenshot(address: String, id: String): TabletAnswer {
+    suspend fun screenshot(address: String, id: String): TabletAnswer<ByteArray> =
+        ask(address, id, timeout, "take screenshots", SCREENSHOT) { png, errors ->
+            if (png != null && png.isPng()) {
+                TabletAnswer.Given(png)
+            } else {
+                log.warn("{} took no screenshot: {}", address, errors)
+                TabletAnswer.Failed("The tablet couldn't take a screenshot. Its screen may be asleep")
+            }
+        }
+
+    /** Has the Pi at [address] check for an update and install it, if it's the one of the tablet [id]. */
+    suspend fun checkForUpdate(address: String, id: String): TabletAnswer<UpdateResult> =
+        ask(address, id, updateTimeout, "check for updates", CHECK_FOR_UPDATE) { report, errors ->
+            if (report == null) {
+                log.warn("{} didn't start its update: {}", address, errors)
+                TabletAnswer.Failed("The tablet couldn't start the check")
+            } else {
+                if (errors.isNotEmpty()) log.warn("{} complained while it checked for an update: {}", address, errors)
+                TabletAnswer.Given(updateResult(report.decodeToString()))
+            }
+        }
+
+    /**
+     * Has the Pi at [address] run [command], if it's the one of the tablet [id].
+     *
+     * @param what the tablet may be too old for
+     * @param read what the command's output means, which is null if it failed, given the start of what it complained of
+     */
+    private suspend fun <T> ask(
+        address: String,
+        id: String,
+        timeout: Duration,
+        what: String,
+        command: String,
+        read: (output: ByteArray?, errors: String) -> TabletAnswer<T>,
+    ): TabletAnswer<T> {
         // It becomes a part of the command, so nothing else may.
         if (!ID.matches(id)) return TabletAnswer.OtherTablet
         // JSch blocks while it signs in and receives, and only stops when its socket is closed.
@@ -92,22 +133,22 @@ class TabletSsh(
                 try {
                     runInterruptible(Dispatchers.IO) {
                         session.connect(SIGN_IN_TIMEOUT.inWholeMilliseconds.toInt())
-                        session.screenshot(id)
+                        session.run("${onlyOn(id)} $command", what, read)
                     }
                 } catch (e: JSchException) {
                     ensureActive()
-                    log.warn("Couldn't ask {} for a screenshot: {}", address, e.message)
+                    log.warn("Couldn't ask {} to {}: {}", address, what, e.message)
                     TabletAnswer.Silent
                 } catch (e: IOException) {
                     ensureActive()
-                    log.warn("Lost {} while it sent a screenshot: {}", address, e.message)
+                    log.warn("Lost {} while it was to {}: {}", address, what, e.message)
                     TabletAnswer.Silent
                 } finally {
                     session.disconnect()
                     closing.cancel()
                 }
             }
-        if (answer == null) log.warn("{} took longer than {} for a screenshot", address, timeout)
+        if (answer == null) log.warn("{} took longer than {} to {}", address, timeout, what)
         return answer ?: TabletAnswer.Silent
     }
 
@@ -119,26 +160,26 @@ class TabletSsh(
             setSocketFactory(sockets)
         }
 
-    private fun Session.screenshot(id: String): TabletAnswer {
+    private fun <T> Session.run(
+        command: String,
+        what: String,
+        read: (output: ByteArray?, errors: String) -> TabletAnswer<T>,
+    ): TabletAnswer<T> {
         val errors = FirstBytes(MAX_ERROR_BYTES)
         val channel = openChannel("exec") as ChannelExec
-        channel.setCommand(command(id))
+        channel.setCommand(command)
         channel.setErrStream(errors)
-        val output = channel.inputStream
+        val stream = channel.inputStream
         channel.connect()
-        val png = output.readNBytes(maxBytes + 1)
-        if (png.size > maxBytes) return TabletAnswer.Failed("The tablet's screenshot is too large")
+        val output = stream.readNBytes(maxBytes + 1)
+        if (output.size > maxBytes) return TabletAnswer.Failed("The tablet sent more than Devi takes")
         // A lost connection closes it too, without an exit status.
         while (!channel.isClosed) Thread.sleep(POLL_INTERVAL_MS)
-        return when (channel.exitStatus) {
+        return when (val status = channel.exitStatus) {
             NO_EXIT_STATUS -> TabletAnswer.Silent
             ANOTHER_TABLETS -> TabletAnswer.OtherTablet
-            TOO_OLD -> TabletAnswer.Failed("This tablet's version is too old to take screenshots")
-            0 if png.isPng() -> TabletAnswer.Picture(png)
-            else -> {
-                log.warn("{} took no screenshot: {}", host, errors.toString().trim())
-                TabletAnswer.Failed("The tablet couldn't take a screenshot. Its screen may be asleep")
-            }
+            TOO_OLD -> TabletAnswer.Failed("This tablet's version is too old to $what")
+            else -> read(output.takeIf { status == 0 }, errors.toString().trim())
         }
     }
 }
@@ -173,16 +214,27 @@ private class FirstBytes(private val max: Int) : OutputStream() {
 private const val STATE = "/home/kiosk/.local/state/the-max-mix"
 
 /**
- * Writes a picture of the screen to standard output, if this is the Pi of the tablet [id].
+ * Goes no further unless this is the Pi of the tablet [id].
  *
  * A tablet has another ID in each environment. registry.json has the one in production, and setup-done.json the one
  * with which it was last set up, which is that in dev once it has moved there. Either file can be missing. The ID is
- * one whole word of them, and the only other one is a longer secret. They and the screen belong to the kiosk's user,
- * hence sudo.
+ * one whole word of them, and the only other one is a longer secret. They belong to the kiosk's user, hence sudo.
  */
-private fun command(id: String) =
-    "sudo grep -qswF $id $STATE/registry.json $STATE/setup-done.json || exit $ANOTHER_TABLETS; " +
-        "test -x /usr/local/sbin/kiosk-screenshot || exit $TOO_OLD; " +
-        "exec sudo /usr/local/sbin/kiosk-screenshot"
+private fun onlyOn(id: String) =
+    "sudo grep -qswF $id $STATE/registry.json $STATE/setup-done.json || exit $ANOTHER_TABLETS;"
+
+/** Writes a picture of the screen, which belongs to the kiosk's user too, to standard output. */
+private const val SCREENSHOT =
+    "test -x /usr/local/sbin/kiosk-screenshot || exit $TOO_OLD; exec sudo /usr/local/sbin/kiosk-screenshot"
+
+/**
+ * Writes what the tablet's channel has to standard output, and then starts the service which Check for updates on its
+ * screen does. That one looks for itself, so it's started whatever became of the first look, and is left to run. They
+ * don't run at the same time, as the tablet can only look into one update at once.
+ */
+private const val CHECK_FOR_UPDATE =
+    "test -x /usr/local/sbin/kiosk-update || exit $TOO_OLD; " +
+        "sudo timeout 60 /usr/local/sbin/kiosk-update check; " +
+        "exec sudo systemctl start --no-block kiosk-update.service"
 
 private fun ByteArray.isPng() = size > PNG_SIGNATURE.size && PNG_SIGNATURE.contentEquals(copyOf(PNG_SIGNATURE.size))

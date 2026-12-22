@@ -5,6 +5,11 @@ import org.testcontainers.images.builder.Transferable
 
 private const val PORT = 22
 private const val SCREENSHOT = "/usr/local/sbin/kiosk-screenshot"
+private const val UPDATE = "/usr/local/sbin/kiosk-update"
+private const val SYSTEMCTL = "/usr/bin/systemctl"
+
+/** What the tablet was told to run, a command on each line. */
+private const val RAN = "/tmp/ran"
 private const val STATE = "/home/kiosk/.local/state/the-max-mix"
 
 /**
@@ -59,6 +64,24 @@ object TestTablet {
 
     fun hasNoScreenshots() = run("rm -f $SCREENSHOT")
 
+    /** Has the tablet run [command] to say what its channel has, and forgets what it [ran]. */
+    fun updatesAre(command: String) {
+        run("rm -f $RAN")
+        container.copyFileToContainer(executable(noting("kiosk-update") + command), UPDATE)
+    }
+
+    fun hasNoUpdates() = run("rm -f $UPDATE")
+
+    fun startsServices(yes: Boolean) =
+        container.copyFileToContainer(
+            executable(noting("systemctl") + "exit ${if (yes) 0 else 1}"),
+            SYSTEMCTL,
+        )
+
+    /** The update commands it has run, in order. */
+    fun ran(): List<String> =
+        container.execInContainer("sh", "-c", "cat $RAN 2> /dev/null").stdout.lines().filter { it.isNotEmpty() }
+
     fun letsDeviIn(yes: Boolean) = run(if (yes) "passwd -d admin" else "echo admin:secret | chpasswd")
 
     /** The last picture it took. */
@@ -69,5 +92,8 @@ object TestTablet {
         check(result.exitCode == 0) { result.stderr }
     }
 }
+
+/** Has a script note that it ran as [name], and with what. */
+private fun noting(name: String) = """echo "$name $*" >> $RAN""" + "\n"
 
 private fun executable(script: String) = Transferable.of("#!/bin/sh\n$script\n", "755".toInt(radix = 8))
