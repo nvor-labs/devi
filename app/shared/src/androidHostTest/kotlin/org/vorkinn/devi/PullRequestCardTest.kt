@@ -4,11 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -169,8 +167,7 @@ class PullRequestCardTest {
     private fun assertDot(description: String, color: Color) {
         compose.onNodeWithText("Add webhooks").assert(hasContentDescription(description))
 
-        val pixels =
-            compose.onNodeWithContentDescription(description, useUnmergedTree = true).captureToImage().toPixelMap()
+        val pixels = compose.onNodeWithContentDescription(description, useUnmergedTree = true).captureRedrawn()
         assertEquals(color, pixels[pixels.width / 2, pixels.height / 2])
     }
 }

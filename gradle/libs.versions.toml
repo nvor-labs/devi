@@ -26,10 +26,12 @@ ktfmt = "0.64"
 ktor = "3.6.3"
 firebase-messaging = "26.0.3"
 google-auth = "1.61.0"
+hivemq-mqtt = "1.4.2"
 spotless = "8.12.0"
 google-services = "4.6.0"
 logback = "1.6.10"
 robolectric = "4.18.1"
+testcontainers = "2.0.5"
 material3 = "1.13.0"
 
 [libraries]
@@ -68,6 +70,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
+hivemq-mqttClient = { module = "com.hivemq:hivemq-mqtt-client", version.ref = "hivemq-mqtt" }
 google-auth-oauth2 = { module = "com.google.auth:google-auth-library-oauth2-http", version.ref = "google-auth" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
@@ -78,6 +81,7 @@ ktor-server-auth-jwt = { module = "io.ktor:ktor-server-auth-jwt", version.ref = 
 ktor-serverCore = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor" }
 ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }
 ktor-serverTestHost = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]

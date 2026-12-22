@@ -34,7 +34,7 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :app:shared:testAndroidHostTest`
 - Android app tests: `./gradlew :app:androidApp:testDebugUnitTest`
-- Server tests: `./gradlew :server:test`
+- Server tests: `./gradlew :server:test`, which need Docker running, for an MQTT broker
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
 - Coverage: `./gradlew koverHtmlReport`, which writes `build/reports/kover/html`. CI puts the figures in each run's
   summary.
@@ -89,6 +89,19 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
   it's ready to merge, using the service account key at `secret/devi/firebase`, field `service_account_base64`.
+- **Tablets:** the server follows them on the MQTT broker countdown-server publishes their reports to, as its user `devi`.
+  Dev's password is the one countdown-server uses, at `secret/countdown/dev/mqtt-devi`. Production is off. To turn it on:
+    1. Get production's host onto the tailnet.
+    2. Let Devi's OpenBao role read `secret/countdown/prod/mqtt-devi`, and put the host's address on the tailnet at
+       `secret/devi/countdown-mqtt`, field `prod_host`. It is a secret only because this repository is public.
+    3. Add these to [secrets-map.json](./secrets-map.json):
+
+       ```json
+       "DEVI_COUNTDOWN_PROD_MQTT_HOST": "devi/countdown-mqtt#prod_host",
+       "DEVI_COUNTDOWN_PROD_MQTT_PASSWORD": "countdown/prod/mqtt-devi#password",
+       ```
+
+  To follow tablets when running locally, set `COUNTDOWN_DEV_MQTT_HOST` and `COUNTDOWN_DEV_MQTT_PASSWORD`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

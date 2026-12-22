@@ -60,6 +60,7 @@ dependencies {
     implementation(libs.ktor.server.auth.jwt)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)
+    implementation(libs.hivemq.mqttClient)
     implementation(libs.apollo.runtime)
     implementation(libs.apollo.adapters.core)
     testImplementation(libs.ktor.serverTestHost)
@@ -68,6 +69,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.rpc.krpc.ktor.client)
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.testcontainers)
 }
 
 apollo {

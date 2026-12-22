@@ -1,34 +1,22 @@
 package org.vorkinn.devi
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheckState
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
-
-private val PASSED_COLOR = Color(0xFF2DA44E)
-private val PENDING_COLOR = Color(0xFFD4A72C)
-private val FAILED_COLOR = Color(0xFFCF222E)
-private val NO_CHECKS_COLOR = Color(0xFF8C959F)
 
 @Composable
 fun PullRequestCard(pr: PullRequest, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -54,17 +42,12 @@ fun PullRequestCard(pr: PullRequest, onClick: () -> Unit, modifier: Modifier = M
 private fun ChecksDot(state: PullRequestCheckState?) {
     val (color, description) =
         when (state) {
-            PullRequestCheckState.SUCCESS -> PASSED_COLOR to "Checks passed"
+            PullRequestCheckState.SUCCESS -> GOOD_COLOR to "Checks passed"
             PullRequestCheckState.PENDING,
-            PullRequestCheckState.EXPECTED -> PENDING_COLOR to "Checks pending"
+            PullRequestCheckState.EXPECTED -> WARNING_COLOR to "Checks pending"
             PullRequestCheckState.FAILURE,
-            PullRequestCheckState.ERROR -> FAILED_COLOR to "Checks failed"
-            null -> NO_CHECKS_COLOR to "No checks"
+            PullRequestCheckState.ERROR -> BAD_COLOR to "Checks failed"
+            null -> NEUTRAL_COLOR to "No checks"
         }
-    Box(Modifier.size(10.dp).background(color, CircleShape).semantics { contentDescription = description })
-}
-
-@Composable
-private fun Badge(text: String) {
-    Text(text, style = MaterialTheme.typography.labelMedium)
+    StatusDot(color, description)
 }

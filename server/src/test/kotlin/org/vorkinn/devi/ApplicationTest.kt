@@ -26,6 +26,13 @@ import kotlinx.rpc.krpc.ktor.client.installKrpc
 import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
+import org.vorkinn.devi.devices.DeviceBroker
+import org.vorkinn.devi.devices.DeviceEnvironment
+import org.vorkinn.devi.devices.DeviceService
+import org.vorkinn.devi.devices.KITCHEN
+import org.vorkinn.devi.devices.TestMosquitto
+import org.vorkinn.devi.devices.device
+import org.vorkinn.devi.devices.deviceJson
 import org.vorkinn.devi.github.GitHubClient
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeResult
@@ -170,6 +177,41 @@ class ApplicationTest {
         assertEquals("Adds webhooks.", detail.body)
         assertEquals(listOf(PullRequestCheck("server", PullRequestCheckStatus.SUCCESS, null)), detail.checks)
     }
+
+    @Test
+    fun `an environment which can't be reached holds up neither the other's tablets nor pull requests`() =
+        testApplication {
+            TestMosquitto.reset()
+            TestMosquitto.write(KITCHEN, deviceJson())
+            val gitHub = MockServer()
+            gitHub.enqueueSearchResult(pullRequestJson(number = 1))
+            val identityProvider = TestIdentityProvider()
+            application {
+                monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+                module(
+                    GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                    oidcIssuer = identityProvider.issuer,
+                    oidcClientId = CLIENT_ID,
+                    deviceBrokers =
+                        mapOf(
+                            DeviceEnvironment.PRODUCTION to DeviceBroker("127.0.0.1", 1, "test-password"),
+                            DeviceEnvironment.DEV to TestMosquitto.broker(),
+                        ),
+                )
+            }
+            val rpcClient = createClient {
+                installKrpc { serialization { json() } }
+            }
+                .rpc("/rpc") { bearerAuth(identityProvider.token()) }
+
+            val devices =
+                withTimeout(10.seconds) {
+                    rpcClient.withService<GitHubService>().pullRequests().first { it.isNotEmpty() }
+                    rpcClient.withService<DeviceService>().devices().first { it.isNotEmpty() }
+                }
+
+            assertEquals(listOf(device()), devices)
+        }
 
     @Test
     fun `an installation registered over RPC is kept`() = testApplication {
