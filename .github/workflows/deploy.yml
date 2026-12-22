@@ -41,6 +41,16 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
+
+      # Jib's base image layer cache, which setup-gradle doesn't cache.
+      - name: Cache Jib base image layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/google-cloud-tools-java/jib
+          key: ${{ runner.os }}-jib-${{ hashFiles('server/build.gradle.kts', 'gradle/libs.versions.toml') }}
+          restore-keys: ${{ runner.os }}-jib-
 
       # Jib, through the Ktor Gradle plugin: see ktor.docker in server/build.gradle.kts.
       - name: Build and push the image
