@@ -97,22 +97,22 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   it's ready to merge, and when a running container's healthcheck starts to fail. That uses the service account key at
   `secret/devi/firebase`, field `service_account_base64`. A container's comes up to a minute late, as its host reports
   each minute, and not at all while Devi is down.
-- **Notifications from other apps:** any app or script can send one with a token of its own. It comes to the phone, and
-  the server keeps the latest 100, of every kind, on the `data` volume for the app to list. The endpoint takes
+- **Notifications from other apps:** any container on nikolai-server can send one. It comes to the phone, and the server
+  keeps the latest 100, of every kind, on the `data` volume for the app to list. The endpoint takes
   [ntfy's format](https://docs.ntfy.sh/publish/), of which it uses the title, the message and the link:
 
   ```shell
-  curl -H "Authorization: Bearer $TOKEN" -H "Title: Backup failed" -H "Click: https://backup.vorkinn.org" \
-    -d "Disk full" https://devi.vorkinn.org/notify/backup
+  curl -H "Title: Backup failed" -H "Click: https://backup.vorkinn.org" -d "Disk full" http://devi:8081/notify/backup
   ```
 
-  - An app which knows ntfy takes `https://devi.vorkinn.org/notify` as its server, the sender's name as the topic and the
-    token as the access token, or as the password.
-  - A link has to be `https://`, or it's left out. The title and the message can be 4 KB together, and each sender can
-    send 30 a minute.
-  - **To add a sender**, add `<name>=<token>` to `secret/devi/notify`, field `tokens`, where commas separate them, and
-    run the Deploy workflow again. The name can have letters, digits, `-` and `_`. `openssl rand -hex 32` makes a token.
-    To try it locally, set `NOTIFY_TOKENS`.
+  - **Where:** port 8081, which nothing else uses. Containers on the `edge` network find it at `http://devi:8081`, and
+    those on the host's network, or the host itself, at `http://127.0.0.1:8091`.
+  - **Access:** it asks for no token, so everything that can reach the port can send, under any name. Never publish it
+    beyond the loopback or add a Caddy route for it. `https://devi.vorkinn.org/notify` doesn't exist.
+  - **Senders:** the last part of the URL is the sender's name, with letters, digits, `-` and `_`. It needs no setup. An
+    app which knows ntfy takes `http://devi:8081/notify` as its server and the name as the topic.
+  - **Limits:** a link has to be `https://`, or it's left out. The title and the message can be 4 KB together, and each
+    sender can send 30 a minute.
 - **Tablets:** the server follows them on the MQTT brokers which countdown-server publishes their reports to in dev and
   in production, as the user `devi`. The passwords are the ones countdown-server uses, at
   `secret/countdown/dev/mqtt-devi` and `secret/countdown/prod/mqtt-devi`. The server reaches the brokers over the

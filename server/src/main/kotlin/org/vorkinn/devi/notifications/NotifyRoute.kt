@@ -1,7 +1,6 @@
 package org.vorkinn.devi.notifications
 
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.ApplicationRequest
@@ -23,6 +22,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** What ntfy allows as a topic. */
+private val NAME = Regex("[A-Za-z0-9_-]{1,64}")
+
 /** The title and the message together. */
 private const val MAX_TEXT_BYTES = 4 * 1024
 
@@ -40,12 +42,15 @@ private class Refusal(val status: HttpStatusCode, val reason: String)
  * which know ntfy need nothing more. What ntfy can do besides a title, a message and a link is ignored.
  *
  * It's either a POST to /notify/{sender}, or one of JSON to /notify, whose topic is the sender.
+ *
+ * It asks for no token, so whoever can reach it can send, under any name. It mustn't be on a port which Caddy serves.
  */
-fun Route.notify(senders: Senders, limit: RateLimit, send: suspend (Notification) -> Unit) {
+fun Route.notify(limit: RateLimit, send: suspend (Notification) -> Unit) {
     suspend fun ApplicationCall.take(sender: String, body: String, json: JsonObject?) {
         val notification = notification(sender, request, body, json) ?: return refuse(EMPTY)
         val refusal =
             when {
+                !NAME.matches(sender) -> BAD_NAME
                 notification.textBytes() > MAX_TEXT_BYTES -> TOO_LARGE
                 !limit.allows(sender) -> TOO_MANY
                 else -> null
@@ -63,8 +68,6 @@ fun Route.notify(senders: Senders, limit: RateLimit, send: suspend (Notification
 
     post("/notify/{sender}") {
         val sender = call.parameters["sender"].orEmpty()
-        if (!senders.allows(sender, call.request.header(HttpHeaders.Authorization)))
-            return@post call.refuse(WRONG_TOKEN)
         val body = call.body() ?: return@post call.refuse(TOO_LARGE)
         call.take(sender, body, json = null)
     }
@@ -75,15 +78,12 @@ fun Route.notify(senders: Senders, limit: RateLimit, send: suspend (Notification
             val body = call.body() ?: return@post call.refuse(TOO_LARGE)
             val json = jsonObject(body)
             val sender = json?.string("topic") ?: return@post call.refuse(NO_TOPIC)
-            if (!senders.allows(sender, call.request.header(HttpHeaders.Authorization))) {
-                return@post call.refuse(WRONG_TOKEN)
-            }
             call.take(sender, body = "", json)
         }
     }
 }
 
-private val WRONG_TOKEN = Refusal(HttpStatusCode.Unauthorized, "Wrong sender or token")
+private val BAD_NAME = Refusal(HttpStatusCode.BadRequest, "A sender's name has up to 64 letters, digits, - and _")
 private val TOO_LARGE = Refusal(HttpStatusCode.PayloadTooLarge, "More than $MAX_TEXT_BYTES bytes")
 private val TOO_MANY = Refusal(HttpStatusCode.TooManyRequests, "Too many notifications")
 private val EMPTY = Refusal(HttpStatusCode.BadRequest, "No title or message")
