@@ -2,6 +2,8 @@ package org.vorkinn.devi
 
 import com.apollographql.mockserver.MockResponse
 import com.apollographql.mockserver.MockServer
+import io.ktor.client.request.bearerAuth
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
@@ -33,12 +35,19 @@ class ApplicationTest {
         gitHub.enqueue(serverError)
         gitHub.enqueueSearchResult(pullRequestJson(number = 1))
         val apolloClient = gitHubApolloClient("test-token", gitHub.url())
+        val identityProvider = TestIdentityProvider()
         application {
-            module(GitHubClient(apolloClient), refreshInterval = 50.milliseconds)
+            monitor.subscribe(ApplicationStopped) { identityProvider.close() }
+            module(
+                GitHubClient(apolloClient),
+                refreshInterval = 50.milliseconds,
+                oidcIssuer = identityProvider.issuer,
+                oidcClientId = CLIENT_ID,
+            )
         }
         val rpcClient = createClient {
             installKrpc { serialization { json() } }
-        }.rpc("/rpc")
+        }.rpc("/rpc") { bearerAuth(identityProvider.token()) }
 
         val received = withTimeout(10.seconds) {
             rpcClient.withService<GitHubService>().pullRequests()

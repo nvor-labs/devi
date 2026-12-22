@@ -50,8 +50,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
   bring the previous container back by itself.
 - **To reach the server**, open an SSH tunnel with `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server` and use
-  `localhost:8090`. It listens only on the host's loopback for now, because its RPC endpoint has no authentication and
-  shows private repositories' pull requests.
+  `localhost:8090`. It listens only on the host's loopback for now, as it shows private repositories' pull requests.
+- **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
+  needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 
 ---
 
