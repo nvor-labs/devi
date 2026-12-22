@@ -9,4 +9,10 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.ktor) apply false
+    alias(libs.plugins.spotless) apply false
+    id("devi.formatting")
+}
+
+repositories {
+    mavenCentral() // Spotless downloads ktfmt from here.
 }

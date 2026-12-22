@@ -6,10 +6,15 @@ plugins {
 dependencies {
     compileOnly(libs.android.gradlePlugin)
     compileOnly(libs.kotlin.gradlePlugin)
+    compileOnly(libs.spotless.gradlePlugin)
 }
 
 gradlePlugin {
     plugins {
+        register("formatting") {
+            id = "devi.formatting"
+            implementationClass = "FormattingPlugin"
+        }
         register("kotlinCommon") {
             id = "devi.kotlin.common"
             implementationClass = "KotlinCommonPlugin"
