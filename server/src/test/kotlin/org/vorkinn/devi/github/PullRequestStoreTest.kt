@@ -10,11 +10,13 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.vorkinn.devi.notifications.Notification
 
 class PullRequestStoreTest {
 
@@ -27,6 +29,26 @@ class PullRequestStoreTest {
         withStore(list(1, 2)) {
             awaitNumbers(1, 2)
         }
+
+    @Test
+    fun `a change worth telling is told`() = runBlocking {
+        gitHub.enqueueSearchResult(list(1))
+        val told = Channel<Notification>(Channel.UNLIMITED)
+        val store =
+            PullRequestStore(
+                GitHubClient(gitHubApolloClient("test-token", gitHub.url())),
+                coalesceDelay = 10.milliseconds,
+                notify = { told.trySend(it) },
+            )
+        val running = launch { store.run() }
+        withTimeout(10.seconds) { store.pullRequests.first { it.isNotEmpty() } }
+
+        gitHub.enqueuePullRequest(pullRequestJson(number = 1, mergeable = "CONFLICTING"))
+        store.refresh(one(1))
+
+        assertEquals("Merge conflict", withTimeout(10.seconds) { told.receive() }.title)
+        running.cancelAndJoin()
+    }
 
     @Test
     fun `a changed pull request is replaced in place`() =
