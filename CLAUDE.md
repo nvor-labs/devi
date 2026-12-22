@@ -21,6 +21,7 @@ Kotlin Multiplatform: a Ktor server that follows GitHub pull requests, and a Com
 - `./gradlew spotlessApply`: format the Kotlin with ktfmt. `spotlessCheck` only checks it.
 - `./gradlew detekt`: static analysis, configured in config/detekt/detekt.yml. Fix findings rather than baselining them.
 - `./gradlew :app:androidApp:lintDebug`: Android lint of the app and the libraries it uses.
+- `./gradlew koverHtmlReport`: test coverage of all four modules, in build/reports/kover.
 - `lefthook run pre-commit --all-files --no-auto-install`: the pre-commit checks.
 
 ## Build
