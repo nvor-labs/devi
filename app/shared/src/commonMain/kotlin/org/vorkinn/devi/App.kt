@@ -31,7 +31,7 @@ fun App(client: DeviClient) {
     var openPrId by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(AppTab.PULL_REQUESTS) }
     val devices by rememberFollowed(client, follow = tab == AppTab.DEVICES) { devices() }
-    val containers by rememberFollowed(client, follow = tab == AppTab.DEVICES) { containers() }
+    val containers by rememberFollowed(client, follow = tab == AppTab.CONTAINERS) { containers() }
     val hosts by rememberFollowed(client, follow = tab == AppTab.HOSTS) { hosts() }
     var openDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
     var environment by rememberSaveable { mutableStateOf(DeviceEnvironment.PRODUCTION) }
@@ -76,11 +76,12 @@ fun App(client: DeviClient) {
                         AppTab.DEVICES ->
                             DeviceList(
                                 devices,
-                                containers,
                                 environment,
                                 onEnvironmentChange = { environment = it },
                                 onOpen = { openDeviceId = it },
                             )
+                        AppTab.CONTAINERS ->
+                            ContainerList(containers, environment, onEnvironmentChange = { environment = it })
                         AppTab.HOSTS -> HostList(hosts)
                     }
                 }

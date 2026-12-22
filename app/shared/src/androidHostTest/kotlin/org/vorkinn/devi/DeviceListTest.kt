@@ -17,9 +17,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.vorkinn.devi.containers.Container
-import org.vorkinn.devi.containers.ContainerHealth
-import org.vorkinn.devi.containers.ContainerStatus
 import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceEnvironment
 
@@ -77,55 +74,11 @@ class DeviceListTest {
     }
 
     @Test
-    fun `shows only the chosen environment's containers, under their host`() {
-        val caddy = container("caddy", host = "countdown-prod")
-        val sonarr = container("sonarr", host = "nikolai-server", environment = DeviceEnvironment.DEV)
-        show(listOf(kitchen), listOf(caddy, sonarr))
-
-        assertInOrder("Tablets", "Kitchen", "Containers on countdown-prod", "caddy")
-        compose.onNodeWithText("sonarr").assertDoesNotExist()
-
-        compose.onNodeWithText("Dev").performClick()
-
-        assertInOrder("Tablets", "No tablets here yet", "Containers on nikolai-server", "sonarr")
-        compose.onNodeWithText("caddy").assertDoesNotExist()
-    }
-
-    @Test
-    fun `puts the containers which need a look first, and sorts by name`() {
-        val containers =
-            listOf(
-                container("redis"),
-                container("caddy"),
-                container("web", health = ContainerHealth.UNHEALTHY),
-                container("backup", status = ContainerStatus.EXITED, exitCode = 1),
-            )
-        show(listOf(kitchen), containers)
-
-        assertInOrder("backup", "web", "caddy", "redis")
-    }
-
-    @Test
-    fun `says that there are no containers, but not before it knows`() {
-        var containers by mutableStateOf<List<Container>?>(null)
-        compose.setContent {
-            DeviceList(listOf(kitchen), containers, DeviceEnvironment.PRODUCTION, onEnvironmentChange = {})
-        }
-        compose.onNodeWithText("Kitchen").assertIsDisplayed()
-        compose.onNodeWithText("Containers", substring = true).assertDoesNotExist()
-
-        containers = emptyList()
-
-        compose.onNodeWithText("No containers here right now").assertIsDisplayed()
-    }
-
-    @Test
     fun `tapping a tablet opens it by ID`() {
         val opened = mutableListOf<String>()
         compose.setContent {
             DeviceList(
                 listOf(kitchen),
-                containers = null,
                 DeviceEnvironment.PRODUCTION,
                 onEnvironmentChange = {},
                 onOpen = { opened += it },
@@ -144,10 +97,10 @@ class DeviceListTest {
         assertTrue(tops == tops.sorted() && tops.toSet().size == tops.size, "The tops, in order: $tops")
     }
 
-    private fun show(devices: List<Device>?, containers: List<Container>? = null) {
+    private fun show(devices: List<Device>?) {
         var environment by mutableStateOf(DeviceEnvironment.PRODUCTION)
         compose.setContent {
-            DeviceList(devices, containers, environment, onEnvironmentChange = { environment = it })
+            DeviceList(devices, environment, onEnvironmentChange = { environment = it })
         }
     }
 }
