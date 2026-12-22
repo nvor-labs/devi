@@ -27,12 +27,17 @@ import org.vorkinn.devi.containers.FAILED_CONTAINER_JSON
 import org.vorkinn.devi.containers.SONARR
 import org.vorkinn.devi.containers.container
 import org.vorkinn.devi.containers.containerJson
+import org.vorkinn.devi.notifications.ContainerWatcher
+import org.vorkinn.devi.notifications.Notification
+
+private val SETTLE_TIME = 1.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceStatusStoreTest {
 
     private val devices = MutableStateFlow<List<Device>>(emptyList())
     private val containers = MutableStateFlow<List<Container>>(emptyList())
+    private val notifications = Channel<Notification>(Channel.UNLIMITED)
 
     @BeforeTest fun reset() = TestMosquitto.reset()
 
@@ -251,6 +256,41 @@ class DeviceStatusStoreTest {
     }
 
     @Test
+    fun `tells of a container which becomes unhealthy, but not of one which was at the start`() {
+        TestMosquitto.writeContainer(SONARR, containerJson(health = "unhealthy"))
+        TestMosquitto.writeContainer(CADDY, containerJson())
+
+        withStore {
+            awaitContainers { it.size == 2 }
+            delay(SETTLE_TIME * 2)
+
+            TestMosquitto.writeContainer(SONARR, containerJson(health = "unhealthy"))
+            TestMosquitto.writeContainer(CADDY, containerJson(health = "unhealthy"))
+
+            assertEquals("caddy on nikolai-server", nextNotification())
+        }
+    }
+
+    @Test
+    fun `tells of a container which became unhealthy while there was no connection`() {
+        TestMosquitto.writeContainer(CADDY, containerJson())
+
+        TcpProxy(TestMosquitto.port).use { proxy ->
+            withStore(TestMosquitto.broker(proxy.port)) {
+                awaitContainers { it.size == 1 }
+                delay(SETTLE_TIME * 2)
+
+                proxy.refusing = true
+                proxy.cut()
+                TestMosquitto.writeContainer(CADDY, containerJson(health = "unhealthy"))
+                proxy.refusing = false
+
+                assertEquals("caddy on nikolai-server", nextNotification())
+            }
+        }
+    }
+
+    @Test
     fun `waits longer each time the broker doesn't take the password`() = runTest {
         val attempts = Channel<Long>(Channel.UNLIMITED)
         TcpProxy(TestMosquitto.port, onAccept = { attempts.trySend(currentTime) }).use { proxy ->
@@ -317,6 +357,9 @@ class DeviceStatusStoreTest {
         withTimeout(10.seconds) { devices.first(condition) }
     }
 
+    /** What the next notification says. */
+    private suspend fun nextNotification() = withTimeout(10.seconds) { notifications.receive() }.body
+
     private suspend fun awaitContainers(condition: (List<Container>) -> Boolean) {
         withTimeout(10.seconds) { containers.first(condition) }
     }
@@ -329,7 +372,8 @@ class DeviceStatusStoreTest {
                 broker,
                 devices,
                 containers,
-                settleTime = 1.seconds,
+                ContainerWatcher { notifications.trySend(it) },
+                settleTime = SETTLE_TIME,
                 firstRetryDelay = 50.milliseconds,
                 maxRetryDelay = 200.milliseconds,
             )

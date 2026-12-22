@@ -5,8 +5,6 @@ import org.vorkinn.devi.github.PullRequestCheckState
 import org.vorkinn.devi.github.PullRequestMergeableState
 import org.vorkinn.devi.github.PullRequestState
 
-data class Notification(val title: String, val body: String, val url: String)
-
 /**
  * Remembers what each pull request was like, to tell what has changed about it that's worth a notification. Nothing is
  * forgotten when a list leaves a pull request out, as GitHub's search can miss one for a moment.
@@ -62,6 +60,6 @@ class PullRequestWatcher {
 
     private fun notification(title: String, pr: PullRequest): Notification {
         val repository = pr.url.substringBefore("/pull/").substringAfterLast('/')
-        return Notification(title, "$repository#${pr.number}: ${pr.title}", pr.url)
+        return Notification(title, "$repository#${pr.number}: ${pr.title}", Subject.PullRequest(pr.url))
     }
 }

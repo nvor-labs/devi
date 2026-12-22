@@ -45,14 +45,23 @@ private class Fields(
     @SerialName("health_status") val health: String?,
 )
 
-/** The [environment]'s part of [containers], which Telegraf publishes to its broker each minute. */
-fun retainedContainers(environment: DeviceEnvironment, containers: MutableStateFlow<List<Container>>) =
+/**
+ * The [environment]'s part of [containers], which Telegraf publishes to its broker each minute.
+ *
+ * @param onUpdate told of each report of a container which isn't older than the last
+ */
+fun retainedContainers(
+    environment: DeviceEnvironment,
+    containers: MutableStateFlow<List<Container>>,
+    onUpdate: (Container) -> Unit = {},
+) =
     RetainedItems(
         topics = "v1/hosts/+/containers/+",
         items = containers,
         topicOf = { if (it.environment == environment) "v1/hosts/${it.host}/containers/${it.name}" else null },
         reportedAt = { it.reportedAt },
         parse = { levels, json -> parseContainer(levels[HOST_LEVEL], levels[NAME_LEVEL], environment, json) },
+        onUpdate = onUpdate,
     )
 
 /**

@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import org.vorkinn.devi.containers.Container
 import org.vorkinn.devi.containers.retainedContainers
+import org.vorkinn.devi.notifications.ContainerWatcher
 
 /** The MQTT user countdown-server has for Devi. It may read the tablets and the containers, and not publish at all. */
 private const val USER = "devi"
@@ -37,6 +38,7 @@ private const val USER = "devi"
  * The broker retains the latest state of each, and sends them all right after the subscription. It drops one whose
  * message has lapsed without telling, so this keeps the time too.
  *
+ * @param watcher told of what the broker has of each container, and to start once it has sent what it had before
  * @param settleTime how long after subscribing to wait for those, before dropping what wasn't among them: nothing tells
  *   of a tablet which was removed while there was no connection
  * @param firstRetryDelay how long to wait before connecting again, doubled for each attempt in a row which fails
@@ -46,6 +48,7 @@ class DeviceStatusStore(
     private val broker: DeviceBroker,
     devices: MutableStateFlow<List<Device>>,
     containers: MutableStateFlow<List<Container>>,
+    private val watcher: ContainerWatcher = ContainerWatcher(),
     private val settleTime: Duration = 10.seconds,
     private val firstRetryDelay: Duration = 1.seconds,
     private val maxRetryDelay: Duration = 1.minutes,
@@ -64,7 +67,8 @@ class DeviceStatusStore(
         data object Settled : Event
     }
 
-    private val kept = listOf(retainedDevices(environment, devices), retainedContainers(environment, containers))
+    private val kept =
+        listOf(retainedDevices(environment, devices), retainedContainers(environment, containers, watcher::seen))
     private val log = LoggerFactory.getLogger(DeviceStatusStore::class.java)
 
     @Suppress("TooGenericExceptionCaught") // Whatever fails, it has to be tried again.
@@ -113,7 +117,10 @@ class DeviceStatusStore(
                                 timers -= event.topic
                                 itemsOn(event.topic).remove(event.topic)
                             }
-                        Event.Settled -> kept.forEach { it.keepOnly(timers.keys) }
+                        Event.Settled -> {
+                            kept.forEach { it.keepOnly(timers.keys) }
+                            watcher.start()
+                        }
                     }
                 }
             }

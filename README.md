@@ -88,7 +88,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   tunnel, `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server`, also works, with the server on `localhost:8090`.
 - **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
-  it's ready to merge, using the service account key at `secret/devi/firebase`, field `service_account_base64`.
+  it's ready to merge, and when a running container's healthcheck starts to fail. That uses the service account key at
+  `secret/devi/firebase`, field `service_account_base64`. A container's comes up to a minute late, as its host reports
+  each minute, and not at all while Devi is down.
 - **Tablets:** the server follows them on the MQTT brokers which countdown-server publishes their reports to in dev and
   in production, as the user `devi`. The passwords are the ones countdown-server uses, at
   `secret/countdown/dev/mqtt-devi` and `secret/countdown/prod/mqtt-devi`. The server reaches the brokers over the

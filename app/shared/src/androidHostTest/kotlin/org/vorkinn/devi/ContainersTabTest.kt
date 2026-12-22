@@ -1,13 +1,18 @@
 package org.vorkinn.devi
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import kotlin.test.assertNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -71,6 +76,24 @@ class ContainersTabTest {
         waitFor("No tablets here yet")
         compose.onNodeWithText("Dev").assertIsSelected()
         compose.onNodeWithText("sonarr").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows an environment's containers when asked to, in place of an open pull request`() {
+        var containersOf by mutableStateOf<DeviceEnvironment?>(null)
+        withServer(MutableStateFlow(listOf(pullRequest(1, "Add webhooks"))), containers = containers) { url ->
+            val client = DeviClient({ TOKEN }, url)
+            compose.setContent { App(client, containersOf, onContainersShow = { containersOf = null }) }
+            waitFor("Add webhooks")
+            compose.onNodeWithText("Add webhooks").performClick()
+            compose.waitUntilAtLeastOneExists(hasContentDescription("Back"), 10_000)
+
+            containersOf = DeviceEnvironment.DEV
+
+            waitFor("sonarr")
+            compose.onNodeWithText("Dev").assertIsSelected()
+            assertNull(containersOf)
+        }
     }
 
     @Test
