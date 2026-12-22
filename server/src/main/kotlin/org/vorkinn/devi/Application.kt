@@ -1,7 +1,12 @@
 package org.vorkinn.devi
 
 import com.apollographql.apollo.exception.ApolloException
+import com.auth0.jwk.JwkProviderBuilder
 import io.ktor.server.application.*
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.routing.*
@@ -17,6 +22,8 @@ import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.GitHubServiceImpl
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.gitHubApolloClient
+import java.net.URI
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -30,6 +37,7 @@ fun Application.module(
     gitHubClient: GitHubClient = GitHubClient(gitHubApolloClient(System.getenv())),
     refreshInterval: Duration = 15.minutes,
 ) {
+    configureAuth()
     val prs = MutableStateFlow<List<PullRequest>>(emptyList())
 
     install(Krpc)
@@ -44,11 +52,30 @@ fun Application.module(
         }
     }
     routing {
-        rpc("/rpc") {
-            rpcConfig {
-                serialization { json() }
+        authenticate {
+            rpc("/rpc") {
+                rpcConfig {
+                    serialization { json() }
+                }
+                registerService<GitHubService> { GitHubServiceImpl(prs) }
             }
-            registerService<GitHubService> { GitHubServiceImpl(prs) }
+        }
+    }
+}
+
+fun Application.configureAuth() {
+    val issuer = System.getenv("OIDC_ISSUER")
+    val clientId = System.getenv("OIDC_CLIENT_ID")
+    val jwks = JwkProviderBuilder(URI("$issuer/.well-known/jwks.json").toURL())
+        .cached(10, 24, TimeUnit.HOURS)
+        .build()
+
+    install(Authentication) {
+        jwt("pocket-id") {
+            verifier(jwks, issuer) {
+                withAudience(clientId)
+            }
+            validate { JWTPrincipal(it.payload) }
         }
     }
 }

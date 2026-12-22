@@ -10,6 +10,8 @@ services:
       # outside the container, as GitHub Actions reserves names that start with GITHUB_.
       GITHUB_APP_CLIENT_ID: ${DEVI_GITHUB_APP_CLIENT_ID:?the client ID of the GitHub App}
       GITHUB_APP_PRIVATE_KEY_BASE64: ${DEVI_GITHUB_APP_PRIVATE_KEY_BASE64:?the private key of the GitHub App in base64}
+      OIDC_ISSUER: https://id.vorkinn.org
+      OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
     # The host's loopback only: /rpc has no authentication and shows private repositories' pull requests.
     ports:
       - "127.0.0.1:8090:8080"
