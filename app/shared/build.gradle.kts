@@ -46,6 +46,9 @@ kotlin {
             implementation(libs.compose.uiTooling)
             implementation(libs.ktor.client.okhttp)
         }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
         commonMain.dependencies {
             api(project(":core"))
             implementation(libs.compose.runtime)
@@ -62,6 +65,13 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.compose.uiTestJunit4)
+            implementation(libs.androidx.compose.uiTestManifest)
+            implementation(libs.robolectric)
+            implementation(libs.ktor.serverNetty)
+            implementation(libs.kotlinx.rpc.krpc.ktor.server)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)

@@ -7,7 +7,7 @@ import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubService
 
-class DeviClient {
+class DeviClient(url: String = "wss://nikolai-server.tail7c722e.ts.net/rpc") {
 
     val httpClient = HttpClient {
         installKrpc {
@@ -16,6 +16,6 @@ class DeviClient {
     }
 
     val gitHub = httpClient
-        .rpc("wss://nikolai-server.tail7c722e.ts.net/rpc")
+        .rpc(url)
         .withService<GitHubService>()
 }
