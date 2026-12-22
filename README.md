@@ -36,6 +36,8 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Android app tests: `./gradlew :app:androidApp:testDebugUnitTest`
 - Server tests: `./gradlew :server:test`
 - iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
+- Coverage: `./gradlew koverHtmlReport`, which writes `build/reports/kover/html`. CI puts the figures in each run's
+  summary.
 
 ### Formatting and lint
 

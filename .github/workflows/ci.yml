@@ -67,6 +67,7 @@ jobs:
               - 'build-logic/**'
               - 'gradlew'
               - '.github/workflows/ci.yml'
+              - 'scripts/coverage-summary.py'
             core_common:
               - 'core/src/common*/**'
               - 'core/build.gradle.kts'
@@ -97,6 +98,9 @@ jobs:
               - '.github/workflows/ci-ios.yml'
 
   lint:
+    permissions:
+      contents: read
+      security-events: write # Uploads findings to code scanning
     uses: ./.github/workflows/ci-lint.yml
     secrets:
       GRADLE_CACHE_ENCRYPTION_KEY: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
@@ -111,6 +115,9 @@ jobs:
   android:
     needs: [ changes ]
     if: needs.changes.outputs.run_android == 'true'
+    permissions:
+      contents: read
+      security-events: write # Uploads findings to code scanning
     uses: ./.github/workflows/ci-android.yml
     secrets:
       GRADLE_CACHE_ENCRYPTION_KEY: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}

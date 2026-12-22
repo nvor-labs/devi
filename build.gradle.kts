@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.ktor) apply false
+    alias(libs.plugins.kover)
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.detekt) apply false
     id("devi.formatting")
@@ -16,4 +17,24 @@ plugins {
 
 repositories {
     mavenCentral() // Spotless downloads ktfmt from here.
+}
+
+// ./gradlew koverHtmlReport reports on the tests of all four modules together.
+dependencies {
+    kover(project(":app:androidApp"))
+    kover(project(":app:shared"))
+    kover(project(":core"))
+    kover(project(":server"))
+}
+
+// The same exclusions as each module's, in build-logic's Kover.kt.
+kover {
+    reports {
+        filters {
+            excludes {
+                classes("org.vorkinn.devi.github.graphql.*", "*.generated.resources.*", "*.BuildConfig", "*Preview*")
+                annotatedBy("*Preview")
+            }
+        }
+    }
 }

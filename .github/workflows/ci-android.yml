@@ -17,6 +17,9 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write # Uploads findings to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +51,34 @@ jobs:
           ./gradlew :core:testAndroidHostTest :app:shared:testAndroidHostTest
           :app:androidApp:testDebugUnitTest
           :app:androidApp:assembleDebug :app:androidApp:lintDebug --stacktrace
+
+      - name: Measure coverage
+        run: |
+          ./gradlew :core:koverXmlReportAndroid :core:koverHtmlReportAndroid \
+            :app:shared:koverXmlReportAndroid :app:shared:koverHtmlReportAndroid \
+            :app:androidApp:koverXmlReportDebug :app:androidApp:koverHtmlReportDebug --stacktrace
+          ./scripts/coverage-summary.py core/build/reports/kover/reportAndroid.xml \
+            app/shared/build/reports/kover/reportAndroid.xml app/androidApp/build/reports/kover/reportDebug.xml \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      # Failures as annotations and a table in the run's summary. No check run, so it needs no write permission.
+      - name: Report test results
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: "**/build/test-results/**/*.xml"
+          annotate_only: true
+          detailed_summary: true
+
+      # A pull request from a fork has a read-only token, which can't upload.
+      - name: Upload the Android lint findings
+        if: >-
+          !cancelled() && hashFiles('app/androidApp/build/reports/lint-results-debug.sarif') != ''
+          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: app/androidApp/build/reports/lint-results-debug.sarif
+          category: android-lint
 
       - name: Upload test and lint reports
         if: failure()

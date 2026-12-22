@@ -9,6 +9,7 @@ class KotlinCommonPlugin : Plugin<Project> {
         with(target) {
             pluginManager.apply("devi.formatting")
             configureDetekt()
+            configureKover()
 
             // Off unless asked for: ./gradlew <tasks> -PwarningsAsErrors=true
             val warningsAsErrors = providers.gradleProperty("warningsAsErrors").map(String::toBoolean).orElse(false)
