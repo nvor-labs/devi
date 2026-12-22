@@ -33,7 +33,7 @@ class AppTest {
         val prs = MutableStateFlow(listOf(pullRequest(1, "Add webhooks")))
 
         withServer(prs) { url ->
-            val client = DeviClient(url)
+            val client = DeviClient(TOKEN, url)
             compose.setContent { App(client) }
             compose.waitUntilAtLeastOneExists(hasText("Add webhooks"), 10_000)
 

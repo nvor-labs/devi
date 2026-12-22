@@ -32,6 +32,7 @@ jobs:
       - name: Test, assemble and lint
         run: >-
           ./gradlew :core:testAndroidHostTest :app:shared:testAndroidHostTest
+          :app:androidApp:testDebugUnitTest
           :app:androidApp:assembleDebug :app:androidApp:lintDebug --stacktrace
 
       - name: Upload test and lint reports
