@@ -4,11 +4,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,9 +40,13 @@ import org.jetbrains.compose.resources.painterResource
 
 private const val MAX_SCALE = 8f
 
-/** Shows [image] on the whole screen, where two fingers zoom in on it. */
+/**
+ * Shows [image] on the whole screen, where two fingers zoom in on it.
+ *
+ * @param saving null if it can't be saved on this phone
+ */
 @Composable
-internal fun ScreenshotViewer(image: ImageBitmap, description: String, onClose: () -> Unit) {
+internal fun ScreenshotViewer(image: ImageBitmap, description: String, saving: Saving?, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         var size by remember { mutableStateOf(IntSize.Zero) }
         var zoom by remember { mutableStateOf(Zoom()) }
@@ -53,9 +64,37 @@ internal fun ScreenshotViewer(image: ImageBitmap, description: String, onClose: 
                     translationY = zoom.offset.y
                 },
             )
+            if (saving != null) SaveButton(saving, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
             IconButton(onClose, Modifier.align(Alignment.TopEnd).safeDrawingPadding()) {
                 Icon(painterResource(Res.drawable.ic_close), "Close", tint = Color.White)
             }
+        }
+    }
+}
+
+@Composable
+private fun SaveButton(saving: Saving, modifier: Modifier = Modifier) {
+    val state = saving.state
+    Column(modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        if (state == Saving.State.FAILED) Text("Couldn't save the picture", color = Color.White)
+        // Its disabled colours are for the theme's background, not for black.
+        FilledTonalButton(
+            saving::start,
+            enabled = state == Saving.State.NOT_SAVED || state == Saving.State.FAILED,
+            colors =
+                ButtonDefaults.filledTonalButtonColors(
+                    disabledContainerColor = Color.DarkGray,
+                    disabledContentColor = Color.White,
+                ),
+        ) {
+            Text(
+                when (state) {
+                    Saving.State.NOT_SAVED,
+                    Saving.State.FAILED -> "Save"
+                    Saving.State.SAVING -> "Saving…"
+                    Saving.State.SAVED -> "Saved"
+                }
+            )
         }
     }
 }

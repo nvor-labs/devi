@@ -28,7 +28,7 @@ import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.ScreenshotResult
 
 private sealed interface Shown {
-    class Picture(val image: ImageBitmap, val takenAt: Instant) : Shown
+    class Picture(val image: ImageBitmap, val png: ByteArray, val takenAt: Instant) : Shown
 
     class Problem(val reason: String) : Shown
 }
@@ -61,7 +61,7 @@ internal fun ScreenshotSection(
             Text(if (taking) "Taking screenshot…" else "Take screenshot")
         }
         when (val last = shown) {
-            is Shown.Picture -> Picture(last, "Screenshot of ${device.title}")
+            is Shown.Picture -> Picture(last, device.title)
             is Shown.Problem -> Text(last.reason, color = MaterialTheme.colorScheme.error)
             null -> {}
         }
@@ -69,7 +69,8 @@ internal fun ScreenshotSection(
 }
 
 @Composable
-private fun Picture(picture: Shown.Picture, description: String, modifier: Modifier = Modifier) {
+private fun Picture(picture: Shown.Picture, title: String, modifier: Modifier = Modifier) {
+    val description = "Screenshot of $title"
     var open by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Image(
@@ -84,7 +85,16 @@ private fun Picture(picture: Shown.Picture, description: String, modifier: Modif
             style = MaterialTheme.typography.labelSmall,
         )
     }
-    if (open) ScreenshotViewer(picture.image, description, onClose = { open = false })
+    val saving = rememberSaving(picture, title)
+    if (open) ScreenshotViewer(picture.image, description, saving, onClose = { open = false })
+}
+
+/** Null if [picture] can't be saved on this phone. Closing the picture neither stops nor forgets it. */
+@Composable
+private fun rememberSaving(picture: Shown.Picture, title: String): Saving? {
+    val gallery = rememberGallery() ?: return null
+    val scope = rememberCoroutineScope()
+    return remember(picture, gallery) { Saving(scope) { gallery.save(picture.png, title, picture.takenAt) } }
 }
 
 private suspend fun ScreenshotResult.toShown(clock: Clock): Shown =
@@ -92,7 +102,7 @@ private suspend fun ScreenshotResult.toShown(clock: Clock): Shown =
         is ScreenshotResult.Refused -> Shown.Problem(reason)
         is ScreenshotResult.Taken -> {
             val takenAt = clock.now()
-            withContext(Dispatchers.Default) { png.toImageOrNull() }?.let { Shown.Picture(it, takenAt) }
+            withContext(Dispatchers.Default) { png.toImageOrNull() }?.let { Shown.Picture(it, png, takenAt) }
                 ?: Shown.Problem("The picture couldn't be read")
         }
     }
