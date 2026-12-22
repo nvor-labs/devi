@@ -3,6 +3,7 @@ package org.vorkinn.devi.notifications
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
+import org.vorkinn.devi.github.MergeAction
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheckState
 import org.vorkinn.devi.github.PullRequestCheckState.ERROR
@@ -43,6 +44,7 @@ class PullRequestWatcherTest {
             mergeStateStatus = PullRequestMergeStateStatus.CLEAN,
             autoMergeRequestEnabledAt = Instant.parse("2026-01-02T03:04:05Z").takeIf { autoMerge },
             viewerCanEnableAutoMerge = true,
+            mergeAction = MergeAction.Merge,
             updatedAt = Instant.parse("2026-01-02T03:04:06Z"),
         )
 

@@ -18,6 +18,8 @@ import kotlinx.rpc.krpc.ktor.server.Krpc
 import kotlinx.rpc.krpc.ktor.server.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import org.vorkinn.devi.github.GitHubService
+import org.vorkinn.devi.github.MergeAction
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestCheck
 import org.vorkinn.devi.github.PullRequestDetail
@@ -38,6 +40,7 @@ fun withServer(
     token: String = TOKEN,
     register: suspend (installationId: String) -> Unit = {},
     detail: suspend (id: String) -> PullRequestDetail = { error("No detail of $it") },
+    merge: suspend (id: String, headRefOid: String) -> MergeResult = { _, _ -> MergeResult.Merged },
     block: (url: String) -> Unit,
 ) {
     val server =
@@ -57,6 +60,9 @@ fun withServer(
                                 override fun pullRequests() = pullRequests
 
                                 override suspend fun pullRequestDetail(id: String) = detail.invoke(id)
+
+                                override suspend fun merge(id: String, headRefOid: String) =
+                                    merge.invoke(id, headRefOid)
                             }
                         }
                         registerService<NotificationService> {
@@ -98,6 +104,7 @@ fun pullRequest(number: Int, title: String) =
         mergeStateStatus = PullRequestMergeStateStatus.CLEAN,
         autoMergeRequestEnabledAt = null,
         viewerCanEnableAutoMerge = false,
+        mergeAction = MergeAction.Merge,
         updatedAt = Instant.parse("2026-01-02T03:04:05Z"),
     )
 

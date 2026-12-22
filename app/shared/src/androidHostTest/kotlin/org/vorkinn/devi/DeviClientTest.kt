@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
 
@@ -232,6 +233,43 @@ class DeviClientTest {
         assertFailsWith<TimeoutCancellationException> { client.pullRequestDetail("PR_1") }
 
         assertEquals(30_000, currentTime)
+    }
+
+    @Test
+    fun `asks the server to merge and receives what came of it`() {
+        val received = mutableListOf<Pair<String, String>>()
+        val merge: suspend (String, String) -> MergeResult = { id, headRefOid ->
+            received += id to headRefOid
+            MergeResult.Refused("Checks are failing")
+        }
+
+        withServer(flowOf(emptyList()), merge = merge) { url ->
+            val result = runBlocking {
+                withTimeout(10.seconds) { DeviClient({ TOKEN }, url).merge("PR_1", "abc123") }
+            }
+
+            assertEquals(MergeResult.Refused("Checks are failing"), result)
+        }
+
+        assertEquals(listOf("PR_1" to "abc123"), received)
+    }
+
+    @Test
+    fun `a merge which gets no answer is reported, and not asked for again`() {
+        var tokensAsked = 0
+        val client =
+            DeviClient({
+                tokensAsked++
+                error("Offline")
+            })
+
+        val result = runBlocking { client.merge("PR_1", "abc123") }
+
+        assertEquals(
+            MergeResult.Refused("No answer from the server, so check the pull request before trying again"),
+            result,
+        )
+        assertEquals(1, tokensAsked)
     }
 
     private val String.port: Int

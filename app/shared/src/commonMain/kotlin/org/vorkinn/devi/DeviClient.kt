@@ -18,6 +18,7 @@ import kotlinx.rpc.krpc.ktor.client.rpc
 import kotlinx.rpc.krpc.serialization.json.json
 import kotlinx.rpc.withService
 import org.vorkinn.devi.github.GitHubService
+import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
 import org.vorkinn.devi.notifications.NotificationService
@@ -26,6 +27,7 @@ private val FIRST_RETRY_DELAY = 1.seconds
 private val MAX_RETRY_DELAY = 30.seconds
 private val REGISTER_TIMEOUT = 30.seconds
 private val DETAIL_TIMEOUT = 30.seconds
+private val MERGE_TIMEOUT = 30.seconds
 
 class DeviClient(
     private val accessToken: suspend () -> String? = { null },
@@ -85,6 +87,21 @@ class DeviClient(
             retryDelay = minOf(retryDelay * 2, MAX_RETRY_DELAY)
         }
     }
+
+    /**
+     * Has the server merge the pull request, as [GitHubService.merge] describes. It's asked once: without an answer, it
+     * may have been merged all the same, which the reason of the [MergeResult.Refused] returned says.
+     */
+    @Suppress("TooGenericExceptionCaught") // Whatever fails, the user has to be told.
+    suspend fun merge(id: String, headRefOid: String): MergeResult =
+        try {
+            withTimeout(MERGE_TIMEOUT) { connected { withService<GitHubService>().merge(id, headRefOid) } }
+        } catch (e: Exception) {
+            // A lost connection or a timeout is a CancellationException, so only stop if the caller has cancelled.
+            currentCoroutineContext().ensureActive()
+            println("Couldn't merge $id: $e")
+            MergeResult.Refused("No answer from the server, so check the pull request before trying again")
+        }
 
     /** The pull requests over one new connection, which is closed once this is no longer collected. */
     private fun connection(): Flow<List<PullRequest>> = flow {

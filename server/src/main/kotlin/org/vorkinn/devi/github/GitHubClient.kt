@@ -1,15 +1,20 @@
 package org.vorkinn.devi.github
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Mutation
 import com.apollographql.apollo.exception.ApolloGraphQLException
+import org.vorkinn.devi.github.graphql.EnablePullRequestAutoMergeMutation
 import org.vorkinn.devi.github.graphql.GetOpenPullRequestsQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestDetailQuery
 import org.vorkinn.devi.github.graphql.GetPullRequestQuery
+import org.vorkinn.devi.github.graphql.GetPullRequestToMergeQuery
+import org.vorkinn.devi.github.graphql.MergePullRequestMutation
 import org.vorkinn.devi.github.graphql.fragment.PullRequestFields
 import org.vorkinn.devi.github.graphql.type.CheckConclusionState
 import org.vorkinn.devi.github.graphql.type.CheckStatusState
 import org.vorkinn.devi.github.graphql.type.MergeStateStatus
 import org.vorkinn.devi.github.graphql.type.MergeableState
+import org.vorkinn.devi.github.graphql.type.PullRequestMergeMethod
 import org.vorkinn.devi.github.graphql.type.PullRequestState as ApolloPullRequestState
 import org.vorkinn.devi.github.graphql.type.StatusState
 
@@ -32,6 +37,9 @@ fun gitHubApolloClient(token: String?, serverUrl: String = "https://api.github.c
 
 fun gitHubApolloClient(auth: GitHubAppAuth, serverUrl: String = "https://api.github.com/graphql"): ApolloClient =
     ApolloClient.Builder().serverUrl(serverUrl).addHttpInterceptor(auth).build()
+
+/** @param method how to merge it, or null if its repository allows no way of merging */
+class PullRequestToMerge(val pullRequest: PullRequest, val method: PullRequestMergeMethod?)
 
 class GitHubClient(private val apolloClient: ApolloClient) {
 
@@ -77,6 +85,41 @@ class GitHubClient(private val apolloClient: ApolloClient) {
             it?.onPullRequest?.pullRequestFields?.toPullRequest()
         }
     }
+
+    /**
+     * The pull request with this node ID as it is now, or null if the ID is something else's. Errors, such as GitHub
+     * not finding the ID, throw an [com.apollographql.apollo.exception.ApolloException].
+     */
+    suspend fun getPullRequestToMerge(id: String): PullRequestToMerge? {
+        val response = apolloClient.query(GetPullRequestToMergeQuery(id)).execute()
+        response.exception?.let { throw it }
+        if (!response.errors.isNullOrEmpty()) throw ApolloGraphQLException(response.errors!!)
+        val node = response.data?.node?.onPullRequest ?: return null
+        val method =
+            when {
+                node.repository.squashMergeAllowed -> PullRequestMergeMethod.SQUASH
+                node.repository.mergeCommitAllowed -> PullRequestMergeMethod.MERGE
+                node.repository.rebaseMergeAllowed -> PullRequestMergeMethod.REBASE
+                else -> null
+            }
+        return PullRequestToMerge(node.pullRequestFields.toPullRequest(), method)
+    }
+
+    /** Merges the pull request if its head is still [headRefOid]. */
+    suspend fun mergePullRequest(id: String, headRefOid: String, method: PullRequestMergeMethod): MergeResult =
+        mutate(MergePullRequestMutation(id, headRefOid, method), MergeResult.Merged)
+
+    /** Has GitHub merge the pull request once it can, if its head is still [headRefOid]. */
+    suspend fun enableAutoMerge(id: String, headRefOid: String, method: PullRequestMergeMethod): MergeResult =
+        mutate(EnablePullRequestAutoMergeMutation(id, headRefOid, method), MergeResult.AutoMergeEnabled)
+
+    /** Returns [done], or GitHub's own words for why not. */
+    private suspend fun <D : Mutation.Data> mutate(mutation: Mutation<D>, done: MergeResult): MergeResult {
+        val response = apolloClient.mutation(mutation).execute()
+        response.exception?.let { throw it }
+        val errors = response.errors.orEmpty()
+        return if (errors.isEmpty()) done else MergeResult.Refused(errors.joinToString("\n") { it.message })
+    }
 }
 
 internal fun PullRequestFields.toPullRequest() =
@@ -117,6 +160,7 @@ internal fun PullRequestFields.toPullRequest() =
         mergeStateStatus = mergeStateStatus.toPullRequestMergeStateStatus(),
         autoMergeRequestEnabledAt = autoMergeRequest?.enabledAt,
         viewerCanEnableAutoMerge,
+        mergeAction = mergeAction(),
         updatedAt,
     )
 
