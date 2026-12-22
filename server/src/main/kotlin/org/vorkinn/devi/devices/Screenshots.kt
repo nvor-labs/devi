@@ -59,8 +59,10 @@ class Screenshots(
         }
 
     /** The answer of the tablet's Pi, as soon as it's there, or null if it isn't one of [pis]. */
-    private suspend fun askAll(pis: List<String>, id: String): TabletAnswer? =
-        channelFlow { pis.forEach { launch { send(askOne(it, id)) } } }.firstOrNull { it.isFromTheTablet() }
+    private suspend fun askAll(pis: List<String>, id: String): TabletAnswer? = channelFlow {
+        pis.forEach { launch { send(askOne(it, id)) } }
+    }
+        .firstOrNull { it.isFromTheTablet() }
 
     private suspend fun askOne(address: String, id: String): TabletAnswer =
         ask(address, id).also { if (it.isFromTheTablet()) addresses[id] = address }

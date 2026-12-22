@@ -1,0 +1,82 @@
+package org.vorkinn.devi
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import devi.app.shared.generated.resources.Res
+import devi.app.shared.generated.resources.ic_close
+import org.jetbrains.compose.resources.painterResource
+
+private const val MAX_SCALE = 8f
+
+/** Shows [image] on the whole screen, where two fingers zoom in on it. */
+@Composable
+internal fun ScreenshotViewer(image: ImageBitmap, description: String, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        var zoom by remember { mutableStateOf(Zoom()) }
+        val gestures = rememberTransformableState { centroid, scale, pan, _ ->
+            zoom = zoom.changed(scale, pan, size, centroid)
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { size = it }.transformable(gestures)) {
+            Image(
+                image,
+                description,
+                Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom.scale
+                    scaleY = zoom.scale
+                    translationX = zoom.offset.x
+                    translationY = zoom.offset.y
+                },
+            )
+            IconButton(onClose, Modifier.align(Alignment.TopEnd).safeDrawingPadding()) {
+                Icon(painterResource(Res.drawable.ic_close), "Close", tint = Color.White)
+            }
+        }
+    }
+}
+
+/**
+ * How a picture is zoomed in on.
+ *
+ * @param offset how far its middle is from the middle of the screen
+ */
+internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero) {
+    /**
+     * This after a gesture on a screen of [size], which can't move the picture's edges into it.
+     *
+     * @param around the point on the screen to zoom in on or out from, or unspecified for the middle
+     */
+    fun changed(scaleBy: Float, moveBy: Offset, size: IntSize, around: Offset = Offset.Unspecified): Zoom {
+        val newScale = (scale * scaleBy).coerceIn(1f, MAX_SCALE)
+        val fixed = if (around.isSpecified) around - size.center.toOffset() else Offset.Zero
+        val moved = fixed - (fixed - offset) * (newScale / scale) + moveBy
+        val maxX = size.width * (newScale - 1) / 2
+        val maxY = size.height * (newScale - 1) / 2
+        return Zoom(newScale, Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY)))
+    }
+}

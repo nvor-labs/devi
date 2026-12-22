@@ -3,8 +3,11 @@
 package org.vorkinn.devi
 
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.random.Random
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -29,6 +32,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.vorkinn.devi.containers.RestartResult
 import org.vorkinn.devi.devices.DeviceEnvironment
+import org.vorkinn.devi.devices.ScreenshotResult
 import org.vorkinn.devi.github.MergeResult
 import org.vorkinn.devi.github.PullRequest
 import org.vorkinn.devi.github.PullRequestDetail
@@ -406,6 +410,36 @@ class DeviClientTest {
         )
         assertEquals(1, tokensAsked)
         assertEquals(75_000, currentTime)
+    }
+
+    @Test
+    fun `asks the server for a tablet's screenshot and receives all of it`() {
+        val png = Random(seed = 1).nextBytes(3_000_000)
+        val asked = CopyOnWriteArrayList<String>()
+        val screenshot: suspend (String) -> ScreenshotResult = {
+            asked += it
+            ScreenshotResult.Taken(png)
+        }
+
+        withServer(flowOf(emptyList()), screenshot = screenshot) { url ->
+            val result = runBlocking {
+                withTimeout(20.seconds) { DeviClient({ TOKEN }, url).screenshot("a1b2c3d4e5f6") }
+            }
+
+            assertContentEquals(png, assertIs<ScreenshotResult.Taken>(result).png)
+        }
+        assertEquals(listOf("a1b2c3d4e5f6"), asked.toList())
+    }
+
+    @Test
+    fun `gives up on a screenshot after 30 seconds`() = runTest {
+        val client = DeviClient({ awaitCancellation() })
+
+        assertEquals(
+            ScreenshotResult.Refused("No answer from the server"),
+            client.screenshot("a1b2c3d4e5f6"),
+        )
+        assertEquals(30_000, currentTime)
     }
 
     private val String.port: Int

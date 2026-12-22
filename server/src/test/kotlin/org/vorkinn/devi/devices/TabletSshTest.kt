@@ -35,8 +35,7 @@ class TabletSshTest {
         assertContentEquals(TestTablet.picture(), answer.png)
     }
 
-    @Test
-    fun `gets no picture from another tablet`() = assertEquals(TabletAnswer.OtherTablet, screenshot(HALL))
+    @Test fun `gets no picture from another tablet`() = assertEquals(TabletAnswer.OtherTablet, screenshot(HALL))
 
     @Test
     fun `doesn't take a part of the ID, or the tablet's secret, for the ID`() {
@@ -103,8 +102,7 @@ class TabletSshTest {
     }
 
     @Test
-    fun `reports a tablet which can't be reached`() =
-        assertEquals(TabletAnswer.Silent, screenshot(port = closedPort()))
+    fun `reports a tablet which can't be reached`() = assertEquals(TabletAnswer.Silent, screenshot(port = closedPort()))
 
     private fun closedPort() = ServerSocket(0).use { it.localPort }
 

@@ -125,5 +125,4 @@ private fun command(id: String) =
         "test -x /usr/local/sbin/kiosk-screenshot || exit $TOO_OLD; " +
         "exec sudo /usr/local/sbin/kiosk-screenshot"
 
-private fun ByteArray.isPng() =
-    size > PNG_SIGNATURE.size && PNG_SIGNATURE.contentEquals(copyOf(PNG_SIGNATURE.size))
+private fun ByteArray.isPng() = size > PNG_SIGNATURE.size && PNG_SIGNATURE.contentEquals(copyOf(PNG_SIGNATURE.size))

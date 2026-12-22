@@ -12,8 +12,7 @@ import kotlinx.serialization.encoding.Encoder
 @Serializable
 sealed interface ScreenshotResult {
     /** What the screen shows, as a [png]. */
-    @Serializable
-    class Taken(@Serializable(with = Base64Serializer::class) val png: ByteArray) : ScreenshotResult
+    @Serializable class Taken(@Serializable(with = Base64Serializer::class) val png: ByteArray) : ScreenshotResult
 
     /** There is no picture. The [reason] is meant to be shown. */
     @Serializable data class Refused(val reason: String) : ScreenshotResult

@@ -10,10 +10,11 @@ private const val SCREENSHOT = "/usr/local/sbin/kiosk-screenshot"
  * The start of a PNG and then as much as a busy screen's has, of every value a byte can have, for whatever changes line
  * ends or characters on the way.
  */
-private const val TAKE_PICTURE = """{ printf '\211PNG\r\n\032\n'; head -c 3000000 /dev/urandom; } | tee /tmp/picture.png"""
+private const val TAKE_PICTURE =
+    """{ printf '\211PNG\r\n\032\n'; head -c 3000000 /dev/urandom; } | tee /tmp/picture.png"""
 
 /** Like the tablets, admin may do everything as root. */
-private const val SUDO = "#!/bin/sh\nexec \"\$@\"\n"
+private const val SUDO = """exec "$@""""
 
 /** Tailscale lets a machine in without a key or a password. sshd does so for an account whose password is empty. */
 private val START =
@@ -45,8 +46,7 @@ object TestTablet {
     val port: Int = container.firstMappedPort
 
     /** Has the tablet run [command] for a screenshot. */
-    fun screenshotsAre(command: String = TAKE_PICTURE) =
-        container.copyFileToContainer(executable("#!/bin/sh\n$command\n"), SCREENSHOT)
+    fun screenshotsAre(command: String = TAKE_PICTURE) = container.copyFileToContainer(executable(command), SCREENSHOT)
 
     fun hasNoScreenshots() = run("rm -f $SCREENSHOT")
 
@@ -61,4 +61,4 @@ object TestTablet {
     }
 }
 
-private fun executable(script: String) = Transferable.of(script, "755".toInt(radix = 8))
+private fun executable(script: String) = Transferable.of("#!/bin/sh\n$script\n", "755".toInt(radix = 8))
