@@ -30,13 +30,14 @@ fun ContainerCard(
     onRestart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Read out as one, apart from the button, as a card which can be tapped is.
+    // Read out as one, apart from the buttons, as a card which can be tapped is.
     Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Row(
             Modifier.padding(start = 16.dp, top = 16.dp, end = 4.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ContainerDetails(container, now, restart, Modifier.weight(1f))
+            LogsButton(container)
             val canRestart = restart == null || restart.result is RestartResult.Refused
             RestartButton(container, enabled = canRestart, onRestart)
         }

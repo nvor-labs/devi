@@ -164,5 +164,5 @@ class ReleaseServiceImplTest {
     }
 
     private suspend fun service(timeout: Duration = 10.seconds) =
-        ReleaseServiceImpl(emptyFlow(), gitHub.client(timeout), refresh = { refreshed += it })
+        ReleaseServiceImpl(emptyFlow(), emptyFlow(), gitHub.client(timeout), refresh = { refreshed += it })
 }

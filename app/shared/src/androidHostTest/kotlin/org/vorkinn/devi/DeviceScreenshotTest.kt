@@ -59,6 +59,7 @@ class DeviceScreenshotTest {
                     asked += it
                     answer.await()
                 },
+                onCheckForUpdate = NO_UPDATE,
                 clock = clock,
             )
         }

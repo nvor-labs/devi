@@ -103,3 +103,84 @@ val DEPLOY =
         runs-on: ubuntu-latest
     """
         .trimIndent()
+
+/** As countdown's: a job with variants, and one which calls another workflow and has an expression in its name. */
+val COUNTDOWN_RELEASE =
+    """
+    name: Release
+    # dashboard: release
+    on:
+      push:
+        tags: ["v*"]
+    jobs:
+      verify-tag:
+        runs-on: ubuntu-latest
+      build-python:
+        runs-on: ubuntu-latest
+      build-image:
+        name: build ${'$'}{{ matrix.image }} (${'$'}{{ matrix.platform }})
+        needs: [ verify-tag, build-python ]
+        strategy:
+          matrix:
+            image: [ renderer, providers ]
+            platform: [ linux/amd64, linux/arm64 ]
+      publish-image:
+        name: publish ${'$'}{{ matrix.image }}
+        needs: build-image
+        strategy:
+          matrix:
+            image: [ renderer, providers ]
+      release:
+        needs: [ build-python, publish-image ]
+      deploy:
+        name: deploy (${'$'}{{ vars.ENVIRONMENT }})
+        needs: publish-image
+        uses: ./.github/workflows/deploy.yml
+    """
+        .trimIndent()
+
+val COUNTDOWN_DEPLOY =
+    """
+    name: Deploy to an environment
+    on:
+      workflow_call:
+    jobs:
+      deploy:
+        name: deploy (${'$'}{{ inputs.environment }})
+        runs-on: ubuntu-latest
+    """
+        .trimIndent()
+
+/** As the-max-mix's, one of whose jobs calls a workflow with two in a row. */
+val MAX_MIX_RELEASE =
+    """
+    name: Release
+    # dashboard: release
+    on:
+      push:
+        tags: ["v*"]
+    jobs:
+      check:
+        runs-on: ubuntu-latest
+      bundle:
+        needs: check
+        uses: ./.github/workflows/bundle.yml
+      wizard:
+        needs: check
+      publish:
+        needs: [check, bundle, wizard]
+    """
+        .trimIndent()
+
+val MAX_MIX_BUNDLE =
+    """
+    name: Bundle
+    on:
+      workflow_call:
+    jobs:
+      artefacts:
+        runs-on: ubuntu-latest
+      bundle:
+        needs: artefacts
+    """
+        .trimIndent()

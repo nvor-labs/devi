@@ -15,11 +15,14 @@ private val log = LoggerFactory.getLogger(ReleaseServiceImpl::class.java)
  */
 class ReleaseServiceImpl(
     private val projects: Flow<List<Project>>,
+    private val jobs: Flow<Map<Long, List<Job>>>,
     private val gitHub: ReleaseClient,
     private val refresh: (repo: String) -> Unit,
 ) : ReleaseService {
 
     override fun projects(): Flow<List<Project>> = projects
+
+    override fun jobs(): Flow<Map<Long, List<Job>>> = jobs
 
     override suspend fun release(repo: String, tag: String, commit: String): StartResult =
         start(repo) { repository ->

@@ -79,14 +79,16 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   rather than GitHub's docs. The Releases tab needs read and write access to actions, to show runs and start promotions.
 - **Webhooks:** the GitHub App sends them to `https://devi.vorkinn.org/webhooks/github`, and the server refetches what
   changed. It needs these events: Pull request, Pull request review, Pull request review comment, Pull request review
-  thread, Issue comment, Check run, Check suite, Status, Push, Workflow run and Release. The server also fetches every
-  open pull request and project each 15 minutes, for any delivery it missed. To run the endpoint locally, set
+  thread, Issue comment, Check run, Check suite, Status, Push, Workflow run, Workflow job and Release. The server also
+  fetches every open pull request and project each 15 minutes, for any delivery it missed. Without Workflow job, that's
+  also how late the jobs of a run are, and its wait for approval. To run the endpoint locally, set
   `GITHUB_WEBHOOK_SECRET`.
 - **Releases:** the Releases tab shows the workflows whose file has the comment line `# dashboard: release`, as the
   GitHub dashboard does. In a repository which marks none, those named after a release, promotion or deployment count.
   Devi makes a release by publishing one on GitHub, whose tag starts the project's workflow. It promotes one by running
   `promote.yml` with the version as its input `tag`, or `beta` where a stable release is made from a beta. Approving a
-  promotion is done on GitHub.
+  promotion is done on GitHub. A run folds out into its jobs. GitHub's API doesn't say which of them need which, so the
+  server reads that from the workflow's file, and from those it calls in the same repository, as of the run's commit.
 - **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
   bring the previous container back by itself.
@@ -146,6 +148,12 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   restart every container it lists, in production too, and Devi's own, which leaves the app without an answer. Each
   host's address and public key are in docker-compose.yml. To restart containers when running locally, set
   `COUNTDOWN_DEV_SSH_HOST`, `COUNTDOWN_DEV_SSH_HOST_KEY` and `RESTART_SSH_PRIVATE_KEY_BASE64`.
+- **A container's logs:** the button beside the one for restarting opens VictoriaLogs' own UI in the browser, at
+  `logs.countdown.build` for dev and `logs.countdown.run` for production, on what the container logged in the last
+  hour. It asks for `{service="<the container's name>"}`, on whichever host. That finds the containers whose Compose
+  file sets Docker's log tag to their name, as countdown-server's and countdown's do. The others on nikolai-server,
+  Devi's own among them, are shipped without a `service`, so their button opens an empty result. The server has no part
+  in it: the app builds the link.
 - **Screenshots of tablets:** the button on a tablet's page has the server sign in to its Pi over
   [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh), as `admin`, and run the `kiosk-screenshot` which every
   tablet has. The picture is piped to the app: neither the Pi nor the server keeps it. The app only does when someone
@@ -171,12 +179,18 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 
   The rules can't limit a login to one command, so whatever runs on nikolai-server can then do everything as root on the
   tablets, as can every other device the source covers.
+- **Updating a tablet:** the button under the one for a screenshot has the server sign in to the tablet the same way and
+  start its `kiosk-update.service`, as Check for updates on its own screen does. The tablet installs what is new on its
+  channel in the background and then restarts into it after a countdown of 20 seconds, unless someone there taps Not
+  now. The app says what the channel has, not whether the installation succeeds: once it has, the tablet reports its new
+  version. Everyone who can sign in to the app can start one.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
-  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH, and the phone has to be on the
-  tailnet. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an
-  OAuth client with only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis
-  and other Linux machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to.
-  To list them when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH. If the
+  phone isn't on the tailnet, Devi first has the Tailscale app connect, on Android only, and waits up to 10 seconds for
+  it. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an OAuth client with
+  only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis and other Linux
+  machines servers; `TailscaleHosts.kt` says which are left out, and which account each is signed in to. To list them
+  when running locally, set `TAILSCALE_CLIENT_ID` and `TAILSCALE_CLIENT_SECRET`.
 - **Sign-in:** the RPC endpoint takes a token from [Pocket ID](https://id.vorkinn.org) as a bearer token. The server
   needs `OIDC_ISSUER` and `OIDC_CLIENT_ID`, which docker-compose.yml sets, and doesn't start without them.
 

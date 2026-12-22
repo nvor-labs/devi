@@ -25,6 +25,8 @@ class Run(
     val file: String,
     /** The tag which started it, or null if something else did. */
     val tag: String?,
+    /** What it runs on, and whose workflow file it goes by. */
+    val commit: String,
     val shown: WorkflowRun,
 ) {
     val isFinished

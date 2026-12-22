@@ -25,6 +25,7 @@ import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceEnvironment
 import org.vorkinn.devi.devices.DeviceService
 import org.vorkinn.devi.devices.ScreenshotResult
+import org.vorkinn.devi.devices.UpdateResult
 import org.vorkinn.devi.github.GitHubService
 import org.vorkinn.devi.github.MergeAction
 import org.vorkinn.devi.github.MergeResult
@@ -39,6 +40,7 @@ import org.vorkinn.devi.hosts.HostService
 import org.vorkinn.devi.notifications.AnswerResult
 import org.vorkinn.devi.notifications.NotificationService
 import org.vorkinn.devi.notifications.SentNotification
+import org.vorkinn.devi.releases.Job
 import org.vorkinn.devi.releases.Project
 import org.vorkinn.devi.releases.ReleaseService
 import org.vorkinn.devi.releases.StartResult
@@ -61,11 +63,13 @@ fun withServer(
     },
     devices: Flow<List<Device>> = flowOf(emptyList()),
     screenshot: suspend (id: String) -> ScreenshotResult = { ScreenshotResult.Refused("No screenshot of $it") },
+    checkForUpdate: suspend (id: String) -> UpdateResult = { UpdateResult.Refused("No update of $it") },
     containers: Flow<List<Container>> = flowOf(emptyList()),
     hosts: Flow<List<Host>> = flowOf(emptyList()),
     notifications: Flow<List<SentNotification>> = flowOf(emptyList()),
     answer: suspend (id: String, choice: String) -> AnswerResult = { _, _ -> AnswerResult.TAKEN },
     projects: Flow<List<Project>> = flowOf(emptyList()),
+    jobs: Flow<Map<Long, List<Job>>> = flowOf(emptyMap()),
     release: suspend (repo: String, tag: String, commit: String) -> StartResult = { _, _, _ -> StartResult.Started },
     promote: suspend (repo: String, tag: String) -> StartResult = { _, _ -> StartResult.Started },
     block: (url: String) -> Unit,
@@ -97,6 +101,8 @@ fun withServer(
                                 override fun devices() = devices
 
                                 override suspend fun screenshot(id: String) = screenshot.invoke(id)
+
+                                override suspend fun checkForUpdate(id: String) = checkForUpdate.invoke(id)
                             }
                         }
                         registerService<ContainerService> {
@@ -118,6 +124,8 @@ fun withServer(
                         registerService<ReleaseService> {
                             object : ReleaseService {
                                 override fun projects() = projects
+
+                                override fun jobs() = jobs
 
                                 override suspend fun release(repo: String, tag: String, commit: String) =
                                     release.invoke(repo, tag, commit)

@@ -44,8 +44,8 @@ sealed interface Change {
 /**
  * A repository whose releases have to be read again.
  *
- * @param workflow the file of the workflow which a run changed of, such as `release.yml`, or null if it's something
- *   else
+ * @param workflow the file of the workflow which a run changed of, such as `release.yml`, or its name if it was one of
+ *   the run's jobs. Null if it's something else.
  */
 data class ProjectChange(val repo: String, val workflow: String? = null)
 
@@ -88,7 +88,7 @@ private fun isSigned(body: ByteArray, signature: String?, key: SecretKeySpec): B
 
 /**
  * What the event in [payload] changed: the pull requests it names, or the whole list if it names none, as a push or a
- * commit status does. A release or a workflow's run changes none.
+ * commit status does. A release and a workflow's run or job change none.
  */
 @Suppress("ReturnCount") // Each early return is one kind of event.
 private fun changes(payload: JsonObject): List<Change> {
@@ -98,7 +98,7 @@ private fun changes(payload: JsonObject): List<Change> {
     // The list only has the organization's pull requests.
     if (!owner.equals("nvor-labs", ignoreCase = true)) return emptyList()
     // What a run says about a pull request arrives as its checks.
-    if ("release" in payload || "workflow_run" in payload) return emptyList()
+    if (listOf("release", "workflow_run", "workflow_job").any { it in payload }) return emptyList()
 
     fun one(pullRequest: JsonObject?) = pullRequest?.int("number")?.let { Change.One(owner, repo, it) }
 
@@ -122,9 +122,12 @@ private fun projectChange(payload: JsonObject): ProjectChange? {
     if (repository == null || !repo.startsWith("nvor-labs/", ignoreCase = true)) return null
     val ref = payload.string("ref").orEmpty()
     val run = payload.obj("workflow_run")
+    val job = payload.obj("workflow_job")
     return when {
         // Its path can end in a branch, as in `.github/workflows/release.yml@refs/heads/main`.
         run != null -> ProjectChange(repo, run.string("path").orEmpty().substringBefore('@').substringAfterLast('/'))
+        // A workflow without a name is called by its path.
+        job != null -> ProjectChange(repo, job.string("workflow_name").orEmpty().removePrefix(".github/workflows/"))
         "release" in payload -> ProjectChange(repo)
         // There's something new to release, or a version has been taken.
         ref == "refs/heads/${repository.string("default_branch")}" || ref.startsWith("refs/tags/") ->

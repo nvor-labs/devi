@@ -39,6 +39,7 @@ import org.vorkinn.devi.devices.Device
 import org.vorkinn.devi.devices.DeviceStatus
 import org.vorkinn.devi.devices.DeviceVitals
 import org.vorkinn.devi.devices.ScreenshotResult
+import org.vorkinn.devi.devices.UpdateResult
 
 private const val MB_PER_GB = 1000
 private const val MB_PER_TENTH_OF_GB = 100
@@ -48,6 +49,7 @@ private const val MB_PER_TENTH_OF_GB = 100
  *
  * @param device null until the first list arrives
  * @param onScreenshot takes a picture of the screen of the tablet with an ID
+ * @param onCheckForUpdate has the tablet with an ID check for an update, and install it
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +57,7 @@ fun DeviceDetailScreen(
     device: Device?,
     onBack: () -> Unit,
     onScreenshot: suspend (id: String) -> ScreenshotResult,
+    onCheckForUpdate: suspend (id: String) -> UpdateResult,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.System,
 ) {
@@ -78,8 +81,11 @@ fun DeviceDetailScreen(
                 CircularProgressIndicator(Modifier.semantics { contentDescription = "Loading" })
             } else {
                 Report(device, now)
-                // Each tablet has its own, and what is still being taken of another is dropped.
-                key(device.id) { ScreenshotSection(device, onScreenshot, clock) }
+                // Each tablet has its own, and what is still being asked of another is dropped.
+                key(device.id) {
+                    ScreenshotSection(device, onScreenshot, clock)
+                    UpdateSection(device, onCheckForUpdate)
+                }
                 device.status?.let { Status(it) }
                 device.vitals?.let { Vitals(it) }
                 if (device.status == null || device.vitals == null) {

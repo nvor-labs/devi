@@ -15,4 +15,13 @@ interface DeviceService {
      * @param id the [Device.id]
      */
     suspend fun screenshot(id: String): ScreenshotResult
+
+    /**
+     * Has one of the [devices] check for an update now, as Check for updates on its own screen does: it installs a
+     * newer version in the background and then offers to restart into it. It takes 80 seconds at most to answer, and
+     * doesn't wait for the installation.
+     *
+     * @param id the [Device.id]
+     */
+    suspend fun checkForUpdate(id: String): UpdateResult
 }

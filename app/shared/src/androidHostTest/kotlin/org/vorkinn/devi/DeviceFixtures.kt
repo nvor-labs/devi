@@ -22,6 +22,7 @@ import org.vorkinn.devi.devices.DeviceStatus
 import org.vorkinn.devi.devices.DeviceTailscale
 import org.vorkinn.devi.devices.DeviceVitals
 import org.vorkinn.devi.devices.ScreenshotResult
+import org.vorkinn.devi.devices.UpdateResult
 import org.vorkinn.devi.hosts.Host
 import org.vorkinn.devi.hosts.HostKind
 
@@ -88,6 +89,8 @@ val NO_RESTARTS = Restarts(CoroutineScope(EmptyCoroutineContext)) { error("${it.
 
 /** For a page on which no screenshot is taken. */
 val NO_SCREENSHOT: suspend (id: String) -> ScreenshotResult = { error("A screenshot of $it was taken") }
+
+val NO_UPDATE: suspend (id: String) -> UpdateResult = { error("$it was to check for an update") }
 
 /** A server on the tailnet, which is online unless it has a [lastSeen]. */
 fun host(
