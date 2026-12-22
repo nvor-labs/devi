@@ -4,13 +4,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -125,6 +128,29 @@ class DeviceCardTest {
         }
         val color = layouts.single().layoutInput.style.color
         assertTrue(color.red > 0.6f && color.green < 0.3f && color.blue < 0.3f, "The colour is $color")
+    }
+
+    @Test
+    fun `has a red edge on the left only when it has a problem`() {
+        show(
+            tablet("Kitchen", id = "1", status = STATUS.copy(problem = "No connection to Sonos")),
+            tablet("Hall", id = "2"),
+            tablet("Study", id = "3", status = null),
+        )
+
+        assertEquals(RED, leftEdge("Kitchen"))
+        assertNotEquals(RED, leftEdge("Hall"))
+        assertNotEquals(RED, leftEdge("Study"))
+    }
+
+    @Test
+    fun `reaches from one edge of the screen to the other`() {
+        show(tablet())
+
+        val row = card("Kitchen").getBoundsInRoot()
+
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
     }
 
     @Test
@@ -265,5 +291,11 @@ class DeviceCardTest {
     private fun badgeColor(text: String): Color {
         val pixels = compose.onNodeWithText(text, useUnmergedTree = true).captureRedrawn()
         return pixels[pixels.width / 2, 1]
+    }
+
+    /** The colour just inside the left edge of the tablet's row, halfway down it. */
+    private fun leftEdge(name: String): Color {
+        val pixels = card(name).captureRedrawn()
+        return pixels[1, pixels.height / 2]
     }
 }

@@ -86,7 +86,7 @@ private fun Screens(client: DeviClient, destination: Destination?, onDestination
                     val environment = place.environment
                     val onEnvironmentChange = { chosen: DeviceEnvironment -> place.environment = chosen }
                     when (place.tab) {
-                        AppTab.PULL_REQUESTS -> PullRequestList(prs.orEmpty(), onOpen = { place.openPrId = it })
+                        AppTab.PULL_REQUESTS -> PullRequestList(prs, onOpen = { place.openPrId = it })
                         AppTab.DEVICES ->
                             DeviceList(
                                 devices,

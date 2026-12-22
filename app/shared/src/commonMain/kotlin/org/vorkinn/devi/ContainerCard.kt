@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,10 +29,13 @@ fun ContainerCard(
     onRestart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Read out as one, apart from the buttons, as a card which can be tapped is.
-    Card(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    Column(modifier.fillMaxWidth()) {
+        // Read out as one, apart from the buttons, as a row which can be tapped is.
         Row(
-            Modifier.padding(start = 16.dp, top = 16.dp, end = 4.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth()
+                .attentionRow(container.needsALook)
+                .semantics(mergeDescendants = true) {}
+                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ContainerDetails(container, now, restart, Modifier.weight(1f))
@@ -41,6 +43,7 @@ fun ContainerCard(
             val canRestart = restart == null || restart.result is RestartResult.Refused
             RestartButton(container, enabled = canRestart, onRestart)
         }
+        RowDivider()
     }
 }
 
@@ -62,6 +65,7 @@ private fun ContainerDetails(container: Container, now: Instant, restart: Restar
             style = MaterialTheme.typography.titleMedium,
         )
         FlowRow(
+            Modifier.padding(top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,

@@ -10,7 +10,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -70,6 +72,16 @@ class HostListTest {
         card("the-max-mix-2")
             .assert(hasText("admin@the-max-mix-2 · Last seen 14:04"))
             .assert(hasContentDescription("Offline"))
+    }
+
+    @Test
+    fun `a host reaches from one edge of the screen to the other`() {
+        show(listOf(server))
+
+        val row = card("nikolai-server").getBoundsInRoot()
+
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
     }
 
     @Test

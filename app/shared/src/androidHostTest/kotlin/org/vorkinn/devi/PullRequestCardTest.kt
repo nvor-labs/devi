@@ -14,10 +14,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -120,6 +123,55 @@ class PullRequestCardTest {
     }
 
     @Test
+    fun `has a red edge on the left when it conflicts or its checks failed`() {
+        show(
+            pullRequest(1, "Add webhooks").copy(mergeableState = PullRequestMergeableState.CONFLICTING),
+            pullRequest(2, "Fix deploy").copy(statusCheckRollupState = PullRequestCheckState.FAILURE),
+            pullRequest(3, "Bump Ktor").copy(statusCheckRollupState = PullRequestCheckState.ERROR),
+        )
+
+        for (title in listOf("Add webhooks", "Fix deploy", "Bump Ktor")) assertEquals(RED, leftEdge(title), title)
+    }
+
+    @Test
+    fun `has no red edge on the left while nothing is wrong with it`() {
+        show(
+            pullRequest(1, "Add webhooks").copy(statusCheckRollupState = PullRequestCheckState.SUCCESS),
+            pullRequest(2, "Fix deploy").copy(statusCheckRollupState = PullRequestCheckState.PENDING),
+            pullRequest(3, "Bump Ktor").copy(mergeableState = PullRequestMergeableState.UNKNOWN),
+        )
+
+        for (title in listOf("Add webhooks", "Fix deploy", "Bump Ktor")) assertNotEquals(RED, leftEdge(title), title)
+    }
+
+    @Test
+    fun `reaches from one edge of the screen to the other`() {
+        show(pullRequest(1, "Add webhooks"))
+
+        val row = compose.onNodeWithText("Add webhooks").getBoundsInRoot()
+
+        assertEquals(0.dp, row.left)
+        assertEquals(compose.onRoot().getBoundsInRoot().right, row.right)
+    }
+
+    @Test
+    fun `shows that it is loading until the first list arrives`() {
+        compose.setContent { PullRequestList(null) }
+
+        compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
+        compose.onNodeWithText("No open pull requests").assertDoesNotExist()
+    }
+
+    @Test
+    fun `says that there are no open pull requests`() {
+        show()
+
+        compose.onNodeWithText("No open pull requests").assertIsDisplayed()
+        compose.onNodeWithText("Open pull requests across your repositories show up here.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+    }
+
+    @Test
     fun `puts the most recently updated first`() {
         show(updated(1, "Middle", hours = 2), updated(2, "Oldest", hours = 1), updated(3, "Newest", hours = 3))
 
@@ -169,5 +221,11 @@ class PullRequestCardTest {
 
         val pixels = compose.onNodeWithContentDescription(description, useUnmergedTree = true).captureRedrawn()
         assertEquals(color, pixels[pixels.width / 2, pixels.height / 2])
+    }
+
+    /** The colour just inside the left edge of the pull request's row, halfway down it. */
+    private fun leftEdge(title: String): Color {
+        val pixels = compose.onNodeWithText(title).captureRedrawn()
+        return pixels[1, pixels.height / 2]
     }
 }

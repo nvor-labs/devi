@@ -1,8 +1,10 @@
 package org.vorkinn.devi
 
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,7 +23,17 @@ import org.vorkinn.devi.containers.Container
 fun RestartButton(container: Container, enabled: Boolean, onRestart: () -> Unit, modifier: Modifier = Modifier) {
     var asking by remember { mutableStateOf(false) }
 
-    IconButton(onClick = { asking = true }, modifier, enabled) {
+    FilledTonalIconButton(
+        onClick = { asking = true },
+        modifier = modifier,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors =
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
         Icon(painterResource(Res.drawable.ic_restart), contentDescription = "Restart ${container.name}")
     }
 

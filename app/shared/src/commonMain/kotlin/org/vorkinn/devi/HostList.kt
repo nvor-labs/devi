@@ -1,15 +1,12 @@
 package org.vorkinn.devi
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -23,8 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 import kotlinx.coroutines.Job
@@ -52,7 +47,7 @@ fun HostList(hosts: List<Host>?, modifier: Modifier = Modifier, clock: Clock = C
 
     Box(modifier.fillMaxSize().safeDrawingPadding()) {
         if (hosts == null) {
-            CircularProgressIndicator(Modifier.padding(16.dp).semantics { contentDescription = "Loading" })
+            CenteredLoading()
         } else {
             HostCards(
                 hosts,
@@ -91,18 +86,13 @@ private fun UriHandler.openSsh(host: Host): Boolean =
 private fun HostCards(hosts: List<Host>, clock: Clock, onOpen: (Host) -> Unit, modifier: Modifier = Modifier) {
     val now by rememberNow(clock)
     val byKind = remember(hosts) { hosts.sortedWith(compareBy({ !it.online }, { it.name })).groupBy { it.kind } }
-    LazyColumn(
-        modifier,
-        rememberLazyListState(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    LazyColumn(modifier, rememberLazyListState(), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (hosts.isEmpty()) {
             item { EmptyNote("No hosts here yet", "Servers and Pis show up here once they join the tailnet.") }
         }
         for ((kind, title) in listOf(HostKind.SERVER to "Servers", HostKind.PI to "Pis")) {
             val shown = byKind[kind] ?: continue
-            item { SectionTitle(title, if (kind == HostKind.PI) Modifier.padding(top = 8.dp) else Modifier) }
+            item { SectionTitle(title) }
             items(shown, key = { it.name }) { host -> HostCard(host, now, onClick = { onOpen(host) }) }
         }
     }
