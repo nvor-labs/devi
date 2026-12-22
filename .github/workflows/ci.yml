@@ -124,12 +124,13 @@ jobs:
 
   # Waits for the Linux jobs, so code that doesn't compile never reaches a macOS runner. When both are skipped it starts
   # straight away. !cancelled() rather than always(), which would keep it running after a newer push cancels the run.
-  # Turned off on pull requests for now, as it adds too much overhead: remove the event_name line to turn it back on.
+  # Only runs when started by hand for now, as it adds too much overhead on pull requests and merges to main: remove the
+  # event_name line to turn it back on.
   ios:
     needs: [ changes, server, android ]
     if: >-
       !cancelled()
-      && github.event_name != 'pull_request'
+      && github.event_name == 'workflow_dispatch'
       && needs.changes.outputs.run_ios == 'true'
       && (needs.server.result == 'success' || needs.server.result == 'skipped')
       && (needs.android.result == 'success' || needs.android.result == 'skipped')
