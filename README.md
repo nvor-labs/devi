@@ -92,8 +92,8 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
 - **To roll back**, re-run the `deploy` job of an earlier Deploy run, which starts that run's image again. GitHub allows
   this for 30 days. The next push to main deploys main again, so revert the bad commit too. A failed deploy doesn't
   bring the previous container back by itself.
-- **To reach the server**, use `wss://devi.vorkinn.org/rpc`, which Caddy serves over the host's `edge` network. An SSH
-  tunnel, `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server`, also works, with the server on `localhost:8090`.
+- **To reach the server**, use `wss://devi.vorkinn.org/rpc`, which Traefik serves, on the host's k3s
+  cluster (its route is in [cluster](https://github.com/nvor-labs/cluster)'s `home/ingress.yaml`). An SSH tunnel, `ssh -L 8090:127.0.0.1:8090 <user>@nikolai-server`, also works, with the server on `localhost:8090`.
 - **Notifications:** apps register their Firebase installation ID over `/rpc`, and the server keeps them on the `data`
   volume. It tells them through Firebase Cloud Messaging when a pull request's checks fail, it gets a merge conflict or
   it's ready to merge, and when a running container's healthcheck starts to fail. That uses the service account key at
@@ -111,7 +111,7 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   - **Where:** port 8081, which nothing else uses. Containers on the `edge` network find it at `http://devi:8081`, and
     those on the host's network, or the host itself, at `http://127.0.0.1:8091`.
   - **Access:** it asks for no token, so everything that can reach the port can send, under any name. Never publish it
-    beyond the loopback or add a Caddy route for it. `https://devi.vorkinn.org/notify` doesn't exist.
+    beyond the loopback or add a route in Traefik for it. `https://devi.vorkinn.org/notify` doesn't exist.
   - **Senders:** the last part of the URL is the sender's name, with letters, digits, `-` and `_`. It needs no setup. An
     app which knows ntfy takes `http://devi:8081/notify` as its server and the name as the topic.
   - **Limits:** a link has to be `https://`, or it's left out. The title and the message can be 4 KB together, and each
