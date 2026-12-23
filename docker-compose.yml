@@ -43,10 +43,13 @@ services:
       NOTIFY_MQTT_PASSWORD: ${DEVI_MQTT_PASSWORD:?the password of devi on the answers' broker}
       OIDC_ISSUER: https://id.vorkinn.org
       OIDC_CLIENT_ID: e319f492-918e-4955-b597-f61f1eb845a8
-    # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy. /rpc needs a token from the OIDC_ISSUER,
+    # The host's loopback, for an SSH tunnel. Everyone else comes through Caddy or Traefik. /rpc needs a token from the OIDC_ISSUER,
     # as it shows private repositories' pull requests, and /webhooks/github a signature with the webhook's secret.
     ports:
       - "127.0.0.1:8090:8080"
+      # For Traefik, on the host's k3s cluster: the host's address on Docker's own network, which nothing off the host can
+      # reach.
+      - "172.17.0.1:8090:8080"
       # Takes notifications from other apps without a token, so it may never be on more than the loopback, for containers
       # on the host's network, and never go through Caddy. Those on the edge network use http://devi:8081.
       - "127.0.0.1:8091:8081"
