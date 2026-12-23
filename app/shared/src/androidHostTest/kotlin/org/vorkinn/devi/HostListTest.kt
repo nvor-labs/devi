@@ -120,6 +120,79 @@ class HostListTest {
     }
 
     @Test
+    fun `a Pi's screen button opens its screen in the VNC app`() {
+        show(listOf(server, pi))
+
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").performClick()
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("vnc://the-max-mix-2.tail1234.ts.net:5900", intent.dataString)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+    }
+
+    @Test
+    fun `only a Pi has a screen button`() {
+        show(listOf(server, pi))
+
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Screen of nikolai-server").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an offline Pi has a screen button too, as Tailscale may be behind`() {
+        show(listOf(pi.copy(online = false)))
+
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").performClick()
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("vnc://the-max-mix-2.tail1234.ts.net:5900", intent.dataString)
+    }
+
+    @Test
+    fun `says so if there is no VNC app`() {
+        shadowOf(compose.activity.application).checkActivities(true)
+        show(listOf(pi))
+
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").performClick()
+
+        compose.onNodeWithText("No app on this device opens VNC links. bVNC is one that does.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `has Tailscale connect before opening the VNC app`() {
+        val phone = TailscalePhone()
+        show(listOf(pi))
+
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").performClick()
+
+        compose.onNodeWithText("Connecting to the tailnet…").assertIsDisplayed()
+        assertEquals(listOf("com.tailscale.ipn"), phone.askedToConnect())
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+
+        phone.connect(vpn = true, address = "100.101.102.103")
+        compose.mainClock.advanceTimeBy(1_000)
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("vnc://the-max-mix-2.tail1234.ts.net:5900", intent.dataString)
+    }
+
+    @Test
+    fun `opens only what was tapped last, the host or its screen, while Tailscale connects`() {
+        val phone = TailscalePhone()
+        show(listOf(pi))
+
+        card("the-max-mix-2").performClick()
+        compose.onNodeWithContentDescription("Screen of the-max-mix-2").performClick()
+        phone.connect(vpn = true, address = "100.101.102.103")
+        compose.mainClock.advanceTimeBy(1_000)
+
+        val intent = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("vnc://the-max-mix-2.tail1234.ts.net:5900", intent.dataString)
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+    }
+
+    @Test
     fun `has Tailscale connect before opening the SSH app`() {
         val phone = TailscalePhone()
         show(listOf(server))

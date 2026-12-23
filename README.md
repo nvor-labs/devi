@@ -185,7 +185,9 @@ SHA, and runs it on `nikolai-server` with [docker-compose.yml](./docker-compose.
   now. The app says what the channel has, not whether the installation succeeds: once it has, the tablet reports its new
   version. Everyone who can sign in to the app can start one.
 - **Hosts:** the app's Hosts tab lists the Pis and servers on the tailnet, and tapping one opens an `ssh://` link in the
-  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH. If the
+  phone's SSH app, such as ConnectBot. That app needs a key which the host lets in, unless it has Tailscale SSH. A Pi
+  also has a screen button, which opens `vnc://<the Pi's name on the tailnet>:5900` in the phone's VNC app: the Pi
+  serves its screen there to the tailnet, with no password, so the tailnet's access rules decide who can open it. If the
   phone isn't on the tailnet, Devi first has the Tailscale app connect, on Android only, and waits up to 10 seconds for
   it. The server reads the list from Tailscale's API every 30 seconds while someone looks at it, as an OAuth client with
   only the scope `devices:core:read`, at `secret/devi/tailscale`. Machines tagged `tag:kiosk` are Pis and other Linux
