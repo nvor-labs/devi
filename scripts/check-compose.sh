@@ -1,6 +1,6 @@
 #!/bin/sh
 # Validates docker-compose.yml, with a dummy value for every variable it reads, and checks that what the server serves
-# without a token stays on the host: Caddy may only proxy to port 8080, and no other port is published beyond the loopback.
+# without a token stays on the host: only port 8080 may be published beyond the loopback.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,12 +14,6 @@ config=$(docker compose --env-file /dev/null --file docker-compose.yml config --
 check() {
     printf '%s' "$config" | jq --exit-status "$1" >/dev/null || { echo "docker-compose.yml: $2" >&2; exit 1; }
 }
-
-check '[.services[].labels // {} | to_entries[] | select(.key | startswith("caddy"))]
-    | any(.key | contains("reverse_proxy"))
-    and all(.[]; (.key | contains("reverse_proxy") | not) or .value == "{{upstreams 8080}}")
-    and all(.[]; .value | contains("8081") | not)' \
-    'Caddy may only proxy to port 8080, as 8081 takes notifications without a token'
 
 # 172.17.0.1 is the host's address on Docker's own network, for Traefik.
 check '[.services[].ports // [] | .[]]

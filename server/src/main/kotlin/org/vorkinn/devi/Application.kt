@@ -72,7 +72,7 @@ private const val PORT = 8080
 
 /**
  * Where other apps send notifications, without a token. Only containers on the host may reach it, so unlike [PORT] it
- * isn't one which Caddy serves.
+ * isn't one which Traefik serves.
  */
 private const val NOTIFY_PORT = 8081
 

@@ -56,7 +56,7 @@ private class Refusal(val status: HttpStatusCode, val reason: String)
  * It's either a POST to /notify/{sender}, or one of JSON to /notify, whose topic is the sender. The answer has the ID
  * the notification is kept under, which a DELETE to /notify/{sender}/{id} cancels it by, as ntfy deletes one.
  *
- * It asks for no token, so whoever can reach it can send, under any name. It mustn't be on a port which Caddy serves.
+ * It asks for no token, so whoever can reach it can send, under any name. It mustn't be on a port Traefik serves.
  */
 fun Route.notify(
     limit: RateLimit,
